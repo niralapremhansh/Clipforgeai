@@ -3507,13 +3507,13 @@ export default function ClipEditorPage() {
                         return <div className="text-center py-10 text-xs text-slate-500">Generating retention curve points...</div>;
                       }
                       const maxTime = Math.max(1, clip?.duration || curve[curve.length - 1].timestamp || 60);
-                      const pts = curve.map((p: any) => {
+                      const pts: any[] = curve.map((p: any) => {
                         const x = Math.min(600, Math.max(0, (p.timestamp / maxTime) * 600));
                         const y = Math.min(100, Math.max(10, 100 - ((p.percentage - 20) / 80) * 85));
                         return { x, y, ...p };
                       });
-                      const pathD = `M ${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L ")}`;
-                      const areaD = `M 0,100 L ${pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L ")} L 600,100 Z`;
+                      const pathD = `M ${pts.map((p: any) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L ")}`;
+                      const areaD = `M 0,100 L ${pts.map((p: any) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" L ")} L 600,100 Z`;
 
                       return (
                         <svg viewBox="0 0 600 100" className="w-full h-full overflow-visible" preserveAspectRatio="none">
