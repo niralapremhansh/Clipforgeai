@@ -64,6 +64,7 @@ SUBSCRIPTION_PLANS = {
 
 class CreateRazorpayOrderRequest(BaseModel):
     plan_id: str
+    coupon_code: Optional[str] = None
 
 class VerifyRazorpayPaymentRequest(BaseModel):
     razorpay_order_id: str
@@ -73,12 +74,57 @@ class VerifyRazorpayPaymentRequest(BaseModel):
 
 class CreateStripeSessionRequest(BaseModel):
     plan_id: str
+    coupon_code: Optional[str] = None
     success_url: Optional[str] = None
     cancel_url: Optional[str] = None
 
 class VerifyStripeSessionRequest(BaseModel):
     session_id: str
     plan_id: str
+
+
+def _apply_atomic_coupon(db, coupon_code: Optional[str], user_id: str, base_amount: int) -> int:
+    """Atomically validates and redeems a single-use-per-user coupon without race conditions."""
+    if not coupon_code or not coupon_code.strip():
+        return base_amount
+    clean_code = coupon_code.strip().upper()
+    row = db.execute(
+        "SELECT discount_percent, discount_amount_cents FROM coupons WHERE code = ? AND is_active = 1",
+        (clean_code,),
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=400, detail="Invalid or inactive coupon code")
+
+    cur = db.execute(
+        """
+        UPDATE coupons
+        SET times_used = times_used + 1
+        WHERE code = ?
+          AND is_active = 1
+          AND times_used < max_uses
+          AND (expires_at IS NULL OR expires_at >= datetime('now'))
+          AND NOT EXISTS (
+              SELECT 1 FROM coupon_redemptions WHERE coupon_code = ? AND user_id = ?
+          );
+        """,
+        (clean_code, clean_code, user_id),
+    )
+    if cur.rowcount != 1:
+        raise HTTPException(status_code=400, detail="Coupon expired, usage limit reached, or already used by this account")
+
+    db.execute(
+        "INSERT INTO coupon_redemptions (id, coupon_code, user_id) VALUES (?, ?, ?)",
+        (str(uuid.uuid4()), clean_code, user_id),
+    )
+
+    pct = int(row["discount_percent"] or 0)
+    flat = int(row["discount_amount_cents"] or 0)
+    discounted = base_amount
+    if pct > 0:
+        discounted = int(round(discounted * max(0, 100 - min(100, pct)) / 100.0))
+    if flat > 0:
+        discounted = max(100, discounted - flat)
+    return max(100, discounted)
 
 @router.get("/config")
 def get_payment_config(current_user: dict[str, Any] = Depends(get_current_user)):
@@ -138,6 +184,9 @@ def create_razorpay_order(
         raise HTTPException(status_code=400, detail="Invalid subscription plan selected")
 
     amount_paise = plan["amount_inr"]
+    if req.coupon_code:
+        with get_db() as db:
+            amount_paise = _apply_atomic_coupon(db, req.coupon_code, current_user["id"], amount_paise)
     currency = "INR"
     receipt = f"rcpt_{current_user['id'][:8]}_{int(time.time())}"
 
@@ -204,19 +253,21 @@ def verify_razorpay_payment(
     if not plan:
         raise HTTPException(status_code=400, detail="Invalid plan")
 
-    is_verified = False
+    # Strictly require cryptographic HMAC-SHA256 verification (never allow unverified upgrades in production)
+    if not settings.RAZORPAY_KEY_SECRET:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Razorpay payment verification is not configured on this server."
+        )
+    if req.razorpay_order_id.startswith("order_test_") and settings.ENVIRONMENT.lower() == "production":
+        raise HTTPException(status_code=400, detail="Simulated test orders cannot be verified in production")
 
-    # Check HMAC signature if live key secret is set and not a simulated order
-    if settings.RAZORPAY_KEY_SECRET and not req.razorpay_order_id.startswith("order_test_"):
-        generated_sig = hmac.new(
-            settings.RAZORPAY_KEY_SECRET.encode(),
-            f"{req.razorpay_order_id}|{req.razorpay_payment_id}".encode(),
-            hashlib.sha256
-        ).hexdigest()
-        is_verified = hmac.compare_digest(generated_sig, req.razorpay_signature)
-    else:
-        # Test mode auto-approves payment
-        is_verified = bool(req.razorpay_payment_id and req.razorpay_order_id)
+    generated_sig = hmac.new(
+        settings.RAZORPAY_KEY_SECRET.encode(),
+        f"{req.razorpay_order_id}|{req.razorpay_payment_id}".encode(),
+        hashlib.sha256
+    ).hexdigest()
+    is_verified = hmac.compare_digest(generated_sig, req.razorpay_signature)
 
     if not is_verified:
         raise HTTPException(status_code=400, detail="Payment verification failed: Invalid signature")
@@ -281,18 +332,44 @@ def verify_stripe_payment(
     req: VerifyStripeSessionRequest,
     current_user: dict[str, Any] = Depends(get_current_user)
 ):
-    """Verifies Stripe payment session and upgrades account."""
+    """Verifies Stripe Checkout Session directly via Stripe API before upgrading account."""
     plan = SUBSCRIPTION_PLANS.get(req.plan_id.lower())
     if not plan:
         raise HTTPException(status_code=400, detail="Invalid plan")
+
+    if not settings.STRIPE_SECRET_KEY:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Stripe secret key is not configured; cannot verify payment."
+        )
+
+    import urllib.request
+    import base64
+    b64_auth = base64.b64encode(f"{settings.STRIPE_SECRET_KEY}:".encode()).decode()
+    stripe_req = urllib.request.Request(
+        f"https://api.stripe.com/v1/checkout/sessions/{req.session_id}",
+        headers={"Authorization": f"Basic {b64_auth}"}
+    )
+    try:
+        with urllib.request.urlopen(stripe_req, timeout=10) as resp:
+            sess = json.loads(resp.read().decode())
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid or unverifiable Stripe session")
+
+    if sess.get("payment_status") != "paid":
+        raise HTTPException(status_code=400, detail="Stripe payment not completed")
+    if sess.get("metadata", {}).get("user_id") != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Stripe session does not belong to current user")
 
     with get_db() as db:
         db.execute("""
             UPDATE users
             SET storage_limit_mb = ?,
-                minutes_limit = ?
+                minutes_limit = ?,
+                subscription_tier = ?,
+                subscription_expires_at = datetime('now', '+30 days')
             WHERE id = ?
-        """, (plan["storage_mb"], plan["minutes"], current_user["id"]))
+        """, (plan["storage_mb"], plan["minutes"], plan["id"], current_user["id"]))
 
     return {
         "success": True,
@@ -302,3 +379,33 @@ def verify_stripe_payment(
         "storage_limit_mb": plan["storage_mb"],
         "minutes_limit": plan["minutes"]
     }
+
+
+@router.post("/stripe/webhook")
+async def stripe_webhook(request: Request, stripe_signature: Optional[str] = Header(None, alias="Stripe-Signature")):
+    """Verifies Stripe webhook HMAC-SHA256 signature and upgrades subscription on checkout.session.completed."""
+    if not settings.STRIPE_WEBHOOK_SECRET or not stripe_signature:
+        raise HTTPException(status_code=400, detail="Missing Stripe webhook secret or signature")
+
+    payload = await request.body()
+    parts = dict(item.split("=", 1) for item in stripe_signature.split(",") if "=" in item)
+    ts = parts.get("t", "")
+    v1 = parts.get("v1", "")
+    signed_payload = f"{ts}.{payload.decode('utf-8')}".encode("utf-8")
+    expected = hmac.new(settings.STRIPE_WEBHOOK_SECRET.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
+    if not ts or not v1 or not hmac.compare_digest(expected, v1):
+        raise HTTPException(status_code=400, detail="Invalid Stripe webhook signature")
+
+    event = json.loads(payload.decode("utf-8"))
+    if event.get("type") == "checkout.session.completed":
+        sess = event.get("data", {}).get("object", {})
+        meta = sess.get("metadata", {})
+        user_id = meta.get("user_id")
+        plan = SUBSCRIPTION_PLANS.get((meta.get("plan_id") or "").lower())
+        if user_id and plan and sess.get("payment_status") == "paid":
+            with get_db() as db:
+                db.execute(
+                    "UPDATE users SET storage_limit_mb = ?, minutes_limit = ?, subscription_tier = ?, subscription_expires_at = datetime('now', '+30 days') WHERE id = ?",
+                    (plan["storage_mb"], plan["minutes"], plan["id"], user_id),
+                )
+    return {"received": True}

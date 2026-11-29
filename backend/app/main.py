@@ -14,10 +14,11 @@ if str(_BACKEND_DIR) not in sys.path:
 
 import logging
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Security, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials
+from app.auth import decode_access_token, get_db, security
 from app.config import settings
 from app.database import init_db
 from app.routers import (
@@ -71,10 +72,14 @@ async def lifespan(app: FastAPI):
         logger.info("Stopping background scheduler...")
         stop_scheduler()
 
+_is_prod = settings.ENVIRONMENT.lower() == "production"
 app = FastAPI(
     title=settings.PROJECT_NAME,
     version=settings.VERSION,
     description="Scalable, Cost-Effective AI Video Clipping & Content Repurposing SaaS inspired by ScaleReach.ai",
+    docs_url=None if _is_prod else "/docs",
+    redoc_url=None if _is_prod else "/redoc",
+    openapi_url=None if _is_prod else "/openapi.json",
     lifespan=lifespan
 )
 
@@ -117,9 +122,40 @@ async def global_exception_handler(request: Request, exc: Exception):
         content={"detail": "Internal server error. Diagnostic details logged safely."}
     )
 
-# Mount Static Media Storage for local previewing
-app.mount("/storage/uploads", StaticFiles(directory=str(settings.UPLOAD_PATH)), name="uploads")
-app.mount("/storage/clips", StaticFiles(directory=str(settings.CLIPS_PATH)), name="clips")
+# Protected Media Storage (enforces JWT auth + owner/admin check to prevent IDOR)
+@app.get("/storage/{bucket}/{owner_id}/{filename}")
+def serve_protected_media(
+    bucket: str,
+    owner_id: str,
+    filename: str,
+    request: Request,
+    token: str | None = Query(None),
+    credentials: HTTPAuthorizationCredentials | None = Security(security),
+):
+    if bucket not in ("uploads", "clips"):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Not found")
+
+    raw_token = (
+        (credentials.credentials if credentials else None)
+        or token
+        or request.cookies.get("clipforge_token")
+    )
+    if not raw_token:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required")
+
+    payload = decode_access_token(raw_token)
+    caller_id = payload.get("sub")
+    caller_role = payload.get("role")
+    if caller_id != owner_id and caller_role != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+
+    base_dir = settings.UPLOAD_PATH if bucket == "uploads" else settings.CLIPS_PATH
+    owner_dir = (base_dir / owner_id).resolve()
+    target_path = (owner_dir / Path(filename).name).resolve()
+    if not str(target_path).startswith(str(owner_dir)) or not target_path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media file not found")
+
+    return FileResponse(str(target_path))
 
 # Register API Routers
 app.include_router(auth.router, prefix=settings.API_PREFIX)

@@ -171,13 +171,16 @@ def send_otp(req: SendOtpRequest, request: Request):
     }
 
 @router.post("/verify-otp")
-def verify_otp(req: VerifyOtpRequest):
+def verify_otp(req: VerifyOtpRequest, request: Request):
     """
     Validates the 6-digit OTP code against active unexpired verification records.
-    Marks the email as verified upon match.
+    Rate-limited to prevent 6-digit OTP brute-force attacks.
     """
     clean_email = req.email.strip().lower()
     clean_code = req.otp_code.strip().replace(" ", "")
+    client_ip = request.client.host if request.client else "unknown"
+    rate_key = f"verify_otp:{client_ip}:{clean_email}"
+    _check_rate_limit(rate_key, max_attempts=5, window_seconds=600)
 
     with get_db() as db:
         # Check matching unexpired code
@@ -196,6 +199,7 @@ def verify_otp(req: VerifyOtpRequest):
 
         verif_id = row["id"]
         db.execute("UPDATE email_verifications SET is_verified = 1 WHERE id = ?", (verif_id,))
+        _clear_rate_limit(rate_key)
 
         return {
             "verified": True,
@@ -421,11 +425,14 @@ def google_login(req: GoogleLoginRequest):
         except Exception as e:
             logger.warning(f"Google access token verification notice: {e}")
 
-    if not clean_email and req.email:
+    if not clean_email and req.email and os.getenv("TESTING", "false").lower() == "true":
         clean_email = req.email.strip().lower()
 
     if not clean_email or "@" not in clean_email:
-        raise HTTPException(status_code=400, detail="A valid Google email address or credential token is required.")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="A valid verified Google credential or access token is required."
+        )
 
     with get_db() as db:
         user_row = db.execute("SELECT * FROM users WHERE email = ?", (clean_email,)).fetchone()

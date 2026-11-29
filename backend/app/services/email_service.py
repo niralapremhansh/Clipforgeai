@@ -15,8 +15,8 @@ logger = logging.getLogger("clipforge.email_service")
 # Gmail SMTP Configuration
 GMAIL_SMTP_HOST = os.getenv("GMAIL_SMTP_HOST", "smtp.gmail.com")
 GMAIL_SMTP_PORT = int(os.getenv("GMAIL_SMTP_PORT", "587"))
-GMAIL_SENDER_EMAIL = os.getenv("GMAIL_SENDER_EMAIL", "dk4370141@gmail.com").strip()
-GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "iwwwrjzwaxgwvlpo").replace(" ", "").strip()
+GMAIL_SENDER_EMAIL = os.getenv("GMAIL_SENDER_EMAIL", "").strip()
+GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "").strip()
 
 def render_otp_email_html(otp_code: str, user_name: str = "Creator") -> str:
     """Renders a modern, interactive HTML email template for Gmail OTP verification."""

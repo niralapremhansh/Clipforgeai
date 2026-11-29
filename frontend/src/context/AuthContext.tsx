@@ -56,6 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const parsedUser = JSON.parse(savedUser);
         setToken(savedToken);
         setUser(parsedUser);
+        document.cookie = `clipforge_token=${savedToken}; path=/; SameSite=Lax`;
 
         // Verify token with backend
         api.get("/auth/me", { headers: { Authorization: `Bearer ${savedToken}` } })
@@ -122,6 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("clipforge_token", access_token);
     localStorage.setItem("clipforge_user", JSON.stringify(userData));
     localStorage.setItem("clipforge_last_email", userData.email);
+    document.cookie = `clipforge_token=${access_token}; path=/; SameSite=Lax`;
     if (userData.role === "admin") {
       router.push("/dashboard/admin");
     } else {
@@ -150,6 +152,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("clipforge_token", access_token);
     localStorage.setItem("clipforge_user", JSON.stringify(userData));
     localStorage.setItem("clipforge_last_email", userData.email);
+    document.cookie = `clipforge_token=${access_token}; path=/; SameSite=Lax`;
     if (userData.role === "admin") {
       router.push("/dashboard/admin");
     } else {
@@ -173,6 +176,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("clipforge_token", access_token);
     localStorage.setItem("clipforge_user", JSON.stringify(userData));
     localStorage.setItem("clipforge_last_email", userData.email);
+    document.cookie = `clipforge_token=${access_token}; path=/; SameSite=Lax`;
     router.push("/dashboard");
   };
 
@@ -200,6 +204,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("clipforge_token", access_token);
     localStorage.setItem("clipforge_user", JSON.stringify(userData));
     localStorage.setItem("clipforge_last_email", userData.email);
+    document.cookie = `clipforge_token=${access_token}; path=/; SameSite=Lax`;
     if (userData.role === "admin") {
       router.push("/dashboard/admin");
     } else {
@@ -212,6 +217,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
     localStorage.removeItem("clipforge_token");
     localStorage.removeItem("clipforge_user");
+    document.cookie = "clipforge_token=; path=/; max-age=0; SameSite=Lax";
     router.push("/login");
   };
 

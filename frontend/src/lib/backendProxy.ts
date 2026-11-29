@@ -26,6 +26,9 @@ export async function proxyToBackend(
   const range = req.headers.get("range");
   if (range) headers.set("range", range);
 
+  const cookie = req.headers.get("cookie");
+  if (cookie) headers.set("cookie", cookie);
+
   let body: ArrayBuffer | undefined;
   if (req.method !== "GET" && req.method !== "HEAD") {
     try {

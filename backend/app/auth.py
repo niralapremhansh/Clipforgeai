@@ -63,10 +63,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
             sig_padding = b"=" * (-len(sig_b64) % 4)
             received_sig = base64.urlsafe_b64decode((sig_b64.encode() + sig_padding))
             if not hmac.compare_digest(expected_sig, received_sig):
-                # Fallback to secondary secret
-                alt_sig = hmac.new(b"clipforge-cloud-hmac-secret-2026", signature_base, hashlib.sha256).digest()
-                if not hmac.compare_digest(alt_sig, received_sig):
-                    raise ValueError("Invalid signature")
+                raise ValueError("Invalid signature")
         elif len(parts) == 2:
             payload_b64, sig_b64 = parts
             signature_base = payload_b64.encode()
@@ -74,9 +71,7 @@ def decode_access_token(token: str) -> dict[str, Any]:
             sig_padding = b"=" * (-len(sig_b64) % 4)
             received_sig = base64.urlsafe_b64decode((sig_b64.encode() + sig_padding))
             if not hmac.compare_digest(expected_sig, received_sig):
-                alt_sig = hmac.new(b"clipforge-cloud-hmac-secret-2026", signature_base, hashlib.sha256).digest()
-                if not hmac.compare_digest(alt_sig, received_sig):
-                    raise ValueError("Invalid signature")
+                raise ValueError("Invalid signature")
         else:
             raise ValueError("Malformed token")
         

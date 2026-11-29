@@ -188,8 +188,11 @@ export async function attemptGmailSmtp(
   userName: string = "Creator"
 ): Promise<{ sent: boolean; error?: string }> {
   return new Promise((resolve) => {
-    const sender = process.env.GMAIL_SENDER_EMAIL || "dk4370141@gmail.com";
-    const appPassword = (process.env.GMAIL_APP_PASSWORD || "iwwwrjzwaxgwvlpo").replace(/\s+/g, "");
+    const sender = (process.env.GMAIL_SENDER_EMAIL || "").trim();
+    const appPassword = (process.env.GMAIL_APP_PASSWORD || "").replace(/\s+/g, "");
+    if (!sender || !appPassword) {
+      return resolve({ sent: false, error: "Gmail SMTP credentials not configured in environment" });
+    }
 
     let resolved = false;
     let socket: tls.TLSSocket;

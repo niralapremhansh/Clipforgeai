@@ -96,7 +96,8 @@ def upload_custom_font(
     """
     Uploads a custom creator font file (.ttf or .otf) for subtitle rendering (Clucap feature).
     """
-    filename = file.filename or "font.ttf"
+    import uuid
+    filename = Path(file.filename or "font.ttf").name
     ext = Path(filename).suffix.lower()
     if ext not in (".ttf", ".otf"):
         raise HTTPException(
@@ -104,13 +105,18 @@ def upload_custom_font(
             detail="Unsupported font format. Only .ttf and .otf font files are supported."
         )
 
-    font_dir = settings.FONTS_PATH / current_user["id"]
+    font_dir = (settings.FONTS_PATH / current_user["id"]).resolve()
     font_dir.mkdir(parents=True, exist_ok=True)
-    destination = font_dir / filename
+    safe_filename = f"{uuid.uuid4().hex[:8]}_{filename}"
+    destination = (font_dir / safe_filename).resolve()
+    if not str(destination).startswith(str(font_dir)):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid font filename")
 
     content = file.file.read()
     if len(content) > 15 * 1024 * 1024:  # 15 MB font limit
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Font file exceeds 15MB limit")
+    if len(content) < 4 or content[:4] not in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1"):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid TTF/OTF font magic header")
 
     with open(destination, "wb") as f:
         f.write(content)
