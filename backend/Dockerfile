@@ -1,0 +1,30 @@
+FROM python:3.10-slim
+
+# Install system dependencies: ffmpeg, fontconfig, and OpenCV runtime libs
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ffmpeg \
+    libsm6 \
+    libxext6 \
+    libgl1 \
+    curl \
+    fonts-noto-core \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# Install Python requirements
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy source code and migrations
+COPY . .
+
+# Ensure storage directories exist
+RUN mkdir -p storage/uploads storage/clips storage/thumbnails
+
+EXPOSE 5000
+
+ENV PORT=5000
+ENV PYTHONUNBUFFERED=1
+
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "5000"]

@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KHBD Footwear | Products</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Navbar section -->
+  <header class="main-header">
+    <a class="brand-logo" href="index.html">StepLux</a>
+    <nav class="header-actions">
+      <a href="index.html">Home</a>
+      <a href="products.html">Products</a>
+      <a href="wishlist.html">Wishlist</a>
+      <a href="cart.html">Cart <span id="cart-count">0</span></a>
+      <a href="login.html" id="login-link">Login</a>
+    </nav>
+  </header>
+
+  <!-- Catalog header section -->
+  <section class="page-section">
+    <p class="eyebrow">Catalog</p>
+    <h1>Find Your Perfect Pair</h1>
+  </section>
+
+  <!-- Product tools section -->
+  <section class="shop-section" id="products">
+    <aside class="filter-panel">
+      <h3>Filters</h3>
+      <label>Search</label>
+      <input id="search-input" type="text" placeholder="Search shoes">
+      <div id="suggestions" class="suggestion-box"></div>
+
+      <label>Category</label>
+      <select id="category-filter">
+        <option value="">All Categories</option>
+      </select>
+
+      <label>Brand</label>
+      <select id="brand-filter">
+        <option value="">All Brands</option>
+        <option value="Metro">Metro</option>
+        <option value="Nike">Nike</option>
+        <option value="Adidas">Adidas</option>
+        <option value="KHBD">KHBD</option>
+      </select>
+
+      <label>Sort</label>
+      <select id="sort-select">
+        <option value="newest">Newest</option>
+        <option value="price-low">Price Low to High</option>
+        <option value="price-high">Price High to Low</option>
+        <option value="rating">Popular</option>
+      </select>
+    </aside>
+
+    <main>
+      <div id="product-list" class="product-grid"></div>
+      <div class="pagination-row">
+        <button id="prev-page">Previous</button>
+        <span id="page-info">Page 1</span>
+        <button id="next-page">Next</button>
+      </div>
+    </main>
+  </section>
+
+  <section id="product-details" class="details-section"></section>
+
+  <footer class="footer">
+    <p>© 2026 KHBD Footwear.</p>
+  </footer>
+
+  <script src="js/script.js"></script>
+</body>
+</html>

@@ -1,0 +1,411 @@
+/* Nostalgia Universe - Mood Engine Theme Styles */
+
+/* 1. Lofi Theme */
+body.theme-lofi {
+  --primary: #FFAD60;
+  --secondary: #D96B27;
+  --bg-dark: #161210;
+  --accent-glow: rgba(255, 173, 96, 0.25);
+  --font-heading: 'Playfair Display', serif;
+}
+
+body.theme-lofi .hero-title {
+  background: linear-gradient(180deg, #FFE4C4 0%, #FFAD60 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 2. Sad Theme */
+body.theme-sad {
+  --primary: #6495ED;
+  --secondary: #4682B4;
+  --bg-dark: #0A0D14;
+  --accent-glow: rgba(100, 149, 237, 0.22);
+  --font-heading: 'Cormorant Garamond', serif;
+}
+
+body.theme-sad .hero-title {
+  background: linear-gradient(180deg, #E6F0FA 0%, #6495ED 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 3. Alone Theme */
+body.theme-alone {
+  --primary: #E0E0E0;
+  --secondary: #708090;
+  --bg-dark: #060709;
+  --accent-glow: rgba(224, 224, 224, 0.18);
+  --font-heading: 'Inter', sans-serif;
+}
+
+/* 4. Love Theme */
+body.theme-love {
+  --primary: #FF7597;
+  --secondary: #FF4D6D;
+  --bg-dark: #190B13;
+  --accent-glow: rgba(255, 117, 151, 0.3);
+  --font-heading: 'Playfair Display', serif;
+}
+
+body.theme-love .hero-title {
+  background: linear-gradient(180deg, #FFF0F3 0%, #FF7597 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 5. Motivation Theme */
+body.theme-motivation {
+  --primary: #FFD700;
+  --secondary: #FF4500;
+  --bg-dark: #140F00;
+  --accent-glow: rgba(255, 215, 0, 0.35);
+  --font-heading: 'Outfit', sans-serif;
+}
+
+body.theme-motivation .hero-title {
+  background: linear-gradient(180deg, #FFF8DC 0%, #FFD700 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 6. Night Drive Theme */
+body.theme-nightdrive {
+  --primary: #FF007F;
+  --secondary: #00F0FF;
+  --bg-dark: #0B0410;
+  --accent-glow: rgba(255, 0, 127, 0.35);
+  --font-heading: 'Space Grotesk', sans-serif;
+}
+
+body.theme-nightdrive .hero-title {
+  background: linear-gradient(180deg, #00F0FF 0%, #FF007F 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* 7. Rain Theme */
+body.theme-rain {
+  --primary: #8090A0;
+  --secondary: #4A607A;
+  --bg-dark: #0B0E13;
+  --accent-glow: rgba(128, 144, 160, 0.25);
+  --font-heading: 'Cormorant Garamond', serif;
+}
+
+/* 8. Retro Theme */
+body.theme-retro {
+  --primary: #00FF00;
+  --secondary: #FF00FF;
+  --bg-dark: #050A05;
+  --accent-glow: rgba(0, 255, 0, 0.3);
+  --font-heading: 'VT323', monospace;
+  --font-body: 'VT323', monospace;
+}
+
+body.theme-retro .crt-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%);
+  background-size: 100% 4px;
+  z-index: 99;
+  pointer-events: none;
+}
+
+body.theme-retro .glass-card, body.theme-retro .glass-header {
+  border-radius: 4px;
+  border-color: #00FF00;
+  box-shadow: 0 0 15px rgba(0, 255, 0, 0.2);
+}
+
+/* 9. Instrumental Theme */
+body.theme-instrumental {
+  --primary: #A890E3;
+  --secondary: #7B61FF;
+  --bg-dark: #100C19;
+  --accent-glow: rgba(168, 144, 227, 0.25);
+  --font-heading: 'Playfair Display', serif;
+}
+
+/* 10. Focus Theme */
+body.theme-focus {
+  --primary: #52B788;
+  --secondary: #2D6A4F;
+  --bg-dark: #081C15;
+  --accent-glow: rgba(82, 183, 136, 0.25);
+  --font-heading: 'Inter', sans-serif;
+}
+
+/* 11. Discover Theme */
+body.theme-discover {
+  --primary: #E29578;
+  --secondary: #8DD3C7;
+  --bg-dark: #120F10;
+  --accent-glow: rgba(226, 149, 120, 0.3);
+  --font-heading: 'Outfit', sans-serif;
+}
+
+body.theme-search {
+  --primary: #F5B942;
+  --secondary: #8DD3C7;
+  --bg-dark: #090B10;
+  --accent-glow: rgba(245, 185, 66, 0.24);
+  --font-heading: 'Outfit', sans-serif;
+}
+
+body.theme-memory {
+  --primary: #F5B942;
+  --secondary: #C44536;
+  --bg-dark: #100A08;
+  --accent-glow: rgba(196, 69, 54, 0.26);
+  --font-heading: 'Cormorant Garamond', serif;
+}
+
+body.theme-profile {
+  --primary: #A890E3;
+  --secondary: #52B788;
+  --bg-dark: #0B0A12;
+  --accent-glow: rgba(168, 144, 227, 0.24);
+  --font-heading: 'Playfair Display', serif;
+}
+
+body.theme-settings {
+  --primary: #E0E0E0;
+  --secondary: #708090;
+  --bg-dark: #080A0D;
+  --accent-glow: rgba(224, 224, 224, 0.16);
+  --font-heading: 'Inter', sans-serif;
+}
+
+/* Page Transition Morph Shutter */
+.page-morph-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(15, 17, 21, 0.95);
+  backdrop-filter: blur(40px);
+  z-index: 999;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+  display: grid;
+  place-items: center;
+}
+
+.page-morph-overlay.active {
+  opacity: 1;
+  pointer-events: all;
+}
+
+.morph-spinner {
+  width: 60px;
+  height: 60px;
+  border: 3px solid rgba(255, 255, 255, 0.1);
+  border-top-color: var(--primary);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* v3.0 cinematic mood atmospheres */
+body.theme-home {
+  background:
+    radial-gradient(circle at 18% 20%, rgba(245,185,66,0.18), transparent 28rem),
+    radial-gradient(circle at 85% 22%, rgba(196,69,54,0.12), transparent 24rem),
+    linear-gradient(135deg, #101216 0%, #08090c 100%);
+}
+
+body.theme-lofi {
+  background:
+    radial-gradient(circle at 78% 34%, rgba(255,173,96,0.24), transparent 22rem),
+    linear-gradient(120deg, rgba(255,173,96,0.08), transparent 30%),
+    linear-gradient(180deg, #161210 0%, #0b0908 100%);
+}
+
+body.theme-sad {
+  background:
+    linear-gradient(115deg, rgba(100,149,237,0.12), transparent 42%),
+    radial-gradient(circle at 75% 18%, rgba(70,130,180,0.18), transparent 28rem),
+    #080b12;
+}
+
+body.theme-alone {
+  background:
+    radial-gradient(circle at 70% 18%, rgba(255,255,255,0.14), transparent 14rem),
+    radial-gradient(circle at 20% 80%, rgba(112,128,144,0.11), transparent 22rem),
+    #050608;
+}
+
+body.theme-love {
+  background:
+    radial-gradient(circle at 74% 28%, rgba(255,209,220,0.22), transparent 22rem),
+    radial-gradient(circle at 22% 72%, rgba(255,117,151,0.18), transparent 26rem),
+    linear-gradient(145deg, #1a0a13 0%, #12060c 100%);
+}
+
+body.theme-motivation {
+  background:
+    radial-gradient(circle at 55% 12%, rgba(255,215,0,0.22), transparent 22rem),
+    linear-gradient(150deg, rgba(255,69,0,0.12), transparent 45%),
+    #120e02;
+}
+
+body.theme-nightdrive {
+  background:
+    radial-gradient(circle at 72% 20%, rgba(0,240,255,0.14), transparent 24rem),
+    radial-gradient(circle at 22% 70%, rgba(255,0,127,0.18), transparent 25rem),
+    linear-gradient(180deg, #090410 0%, #050208 100%);
+}
+
+body.theme-rain {
+  background:
+    linear-gradient(105deg, rgba(128,144,160,0.12), transparent 38%),
+    radial-gradient(circle at 80% 15%, rgba(255,255,255,0.08), transparent 18rem),
+    #080b10;
+}
+
+body.theme-retro {
+  background:
+    radial-gradient(circle at 50% 45%, rgba(0,255,0,0.12), transparent 24rem),
+    linear-gradient(180deg, #020702 0%, #000 100%);
+}
+
+body.theme-instrumental {
+  background:
+    radial-gradient(circle at 76% 24%, rgba(168,144,227,0.2), transparent 23rem),
+    linear-gradient(145deg, rgba(123,97,255,0.09), transparent 44%),
+    #0e0a17;
+}
+
+body.theme-focus {
+  background:
+    radial-gradient(circle at 18% 24%, rgba(82,183,136,0.16), transparent 24rem),
+    radial-gradient(circle at 80% 80%, rgba(45,106,79,0.18), transparent 24rem),
+    #061611;
+}
+
+body.theme-discover {
+  background:
+    radial-gradient(circle at 75% 20%, rgba(141,211,199,0.18), transparent 24rem),
+    radial-gradient(circle at 24% 70%, rgba(226,149,120,0.18), transparent 26rem),
+    #100d0e;
+}
+
+body.theme-search {
+  background:
+    radial-gradient(circle at 52% 26%, rgba(245,185,66,0.18), transparent 24rem),
+    radial-gradient(circle at 82% 72%, rgba(141,211,199,0.14), transparent 24rem),
+    #07090e;
+}
+
+body.theme-memory {
+  background:
+    radial-gradient(circle at 22% 24%, rgba(196,69,54,0.18), transparent 24rem),
+    linear-gradient(145deg, rgba(245,185,66,0.08), transparent 44%),
+    #0c0706;
+}
+
+body.theme-profile {
+  background:
+    radial-gradient(circle at 72% 22%, rgba(168,144,227,0.2), transparent 24rem),
+    radial-gradient(circle at 18% 76%, rgba(82,183,136,0.13), transparent 22rem),
+    #08070f;
+}
+
+body.theme-settings {
+  background:
+    radial-gradient(circle at 50% 18%, rgba(224,224,224,0.12), transparent 20rem),
+    linear-gradient(135deg, rgba(112,128,144,0.12), transparent 42%),
+    #07090c;
+}
+
+body.theme-lofi .hero-visual-card {
+  background:
+    radial-gradient(circle at 72% 28%, rgba(255,173,96,0.2), transparent 9rem),
+    linear-gradient(145deg, rgba(255,255,255,0.08), rgba(255,255,255,0.025));
+}
+
+body.theme-lofi .hero-visual-card::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  top: 18px;
+  width: 36%;
+  height: 52%;
+  border: 1px solid rgba(255,255,255,0.11);
+  border-radius: 8px;
+  background:
+    repeating-linear-gradient(105deg, rgba(120,160,190,0.12) 0 2px, transparent 2px 15px),
+    linear-gradient(180deg, rgba(80,110,140,0.16), rgba(20,25,32,0.18));
+  box-shadow: inset 0 0 28px rgba(0,0,0,0.35);
+  opacity: 0.75;
+}
+
+body.theme-sad .hero-visual-card,
+body.theme-rain .hero-visual-card {
+  background:
+    repeating-linear-gradient(100deg, rgba(255,255,255,0.08) 0 1px, transparent 1px 18px),
+    linear-gradient(145deg, rgba(100,149,237,0.12), rgba(255,255,255,0.025));
+}
+
+body.theme-love .hero-visual-card {
+  background:
+    radial-gradient(circle at 38% 32%, rgba(255,209,220,0.18), transparent 8rem),
+    radial-gradient(circle at 74% 68%, rgba(255,117,151,0.2), transparent 9rem),
+    rgba(255,255,255,0.05);
+}
+
+body.theme-motivation .hero-visual-card {
+  background:
+    conic-gradient(from 220deg at 50% 48%, rgba(255,215,0,0.22), transparent 18%, rgba(255,69,0,0.16), transparent 44%),
+    rgba(255,255,255,0.05);
+}
+
+body.theme-nightdrive .hero-visual-card {
+  background:
+    linear-gradient(180deg, rgba(255,0,127,0.11), transparent 48%),
+    repeating-linear-gradient(0deg, rgba(0,240,255,0.14) 0 1px, transparent 1px 24px),
+    rgba(255,255,255,0.04);
+}
+
+body.theme-retro::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 99;
+  background:
+    repeating-linear-gradient(0deg, rgba(0,0,0,0.22) 0 2px, rgba(255,255,255,0.035) 2px 4px),
+    linear-gradient(90deg, rgba(255,0,255,0.04), rgba(0,255,0,0.04));
+  mix-blend-mode: screen;
+}
+
+body.theme-retro .nav-link,
+body.theme-retro .btn-primary,
+body.theme-retro .btn-secondary,
+body.theme-retro .track-item {
+  border-radius: 4px;
+}
+
+body.theme-focus .glass-card:hover,
+body.theme-focus .hero-visual-card:hover {
+  box-shadow: 0 25px 60px rgba(0,0,0,0.58), 0 0 28px rgba(82,183,136,0.22);
+}
+
+body.theme-nightdrive .glass-card:hover,
+body.theme-nightdrive .hero-visual-card:hover {
+  box-shadow: 0 25px 60px rgba(0,0,0,0.68), 0 0 28px rgba(255,0,127,0.32), 0 0 22px rgba(0,240,255,0.18);
+}
+
+body.theme-rain.object-awake #ambient-canvas,
+body.theme-sad.object-awake #ambient-canvas {
+  filter: brightness(1.45) saturate(1.12);
+}

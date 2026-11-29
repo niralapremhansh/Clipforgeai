@@ -1,0 +1,91 @@
+@import "../styles/design-tokens.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --background: var(--color-surface-muted);
+  --foreground: var(--color-ink);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-ink);
+  --border: var(--color-border);
+  --primary: var(--color-brand-blue-600);
+  --primary-foreground: #ffffff;
+  --accent: var(--color-market-yellow-400);
+  --accent-foreground: #111827;
+  --muted: var(--color-ink-muted);
+  --muted-foreground: #94a3b8;
+  --ring: rgba(37, 99, 235, 0.18);
+}
+
+.dark {
+  --background: var(--color-surface-muted);
+  --foreground: var(--color-ink);
+  --card: var(--color-surface);
+  --card-foreground: var(--color-ink);
+  --border: var(--color-border);
+  --primary: #60a5fa;
+  --primary-foreground: #020617;
+  --accent: var(--color-market-yellow-300);
+  --accent-foreground: #020617;
+  --muted: var(--color-ink-muted);
+  --muted-foreground: #94a3b8;
+  --ring: rgba(96, 165, 250, 0.24);
+}
+
+body {
+  color: var(--foreground);
+  background-color: var(--background);
+  font-family: var(--font-sans);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Custom Scrollbar for premium dashboard feel */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--primary);
+}
+
+/* Glassmorphism Classes */
+.glass {
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.glass-light {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* Neon glow details */
+.neon-glow {
+  box-shadow: 0 0 15px rgba(37, 99, 235, 0.24);
+}
+
+.pulse-glow {
+  animation: pulse-glow-anim 2s infinite alternate;
+}
+
+@keyframes pulse-glow-anim {
+  0% {
+    box-shadow: 0 0 5px rgba(37, 99, 235, 0.18);
+  }
+  100% {
+    box-shadow: 0 0 20px rgba(245, 158, 11, 0.35);
+  }
+}

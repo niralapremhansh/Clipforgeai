@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Login page setup -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StepLux | Login</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Simple auth header -->
+  <header class="main-header">
+    <a class="brand-logo" href="index.html">StepLux</a>
+    <a href="signup.html">Create Account</a>
+  </header>
+
+  <!-- Login form section -->
+  <main class="auth-page">
+    <form id="login-form" class="auth-card">
+      <p class="eyebrow">Welcome Back</p>
+      <h1>Login</h1>
+      <label>Email</label>
+      <input id="login-email" type="email" required>
+      <label>Password</label>
+      <input id="login-password" type="password" required>
+      <label class="checkbox-row"><input id="remember-me" type="checkbox"> Remember me</label>
+      <button type="submit">Login</button>
+      <p id="login-message" class="form-message"></p>
+      <a href="forgot-password.html">Forgot password?</a>
+    </form>
+  </main>
+
+  <script src="js/script.js"></script>
+</body>
+</html>

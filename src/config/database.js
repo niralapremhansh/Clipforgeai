@@ -1,0 +1,16 @@
+// This file connects our backend to MongoDB.
+
+const mongoose = require("mongoose");
+
+async function connectDatabase() {
+  try {
+    // MONGO_URI is kept in .env so the database URL is not hard coded.
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log("MongoDB connected successfully");
+  } catch (error) {
+    console.log("MongoDB connection failed:", error.message);
+    process.exit(1);
+  }
+}
+
+module.exports = connectDatabase;

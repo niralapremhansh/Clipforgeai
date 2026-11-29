@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Night Drive | Nostalgia Universe</title>
+  <meta name="description" content="Neon highway synthwave, electronic retrowave, and nocturnal city lights.">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/player.css">
+  <link rel="stylesheet" href="css/moods.css">
+</head>
+<body class="theme-nightdrive">
+
+  <canvas id="ambient-canvas"></canvas>
+  <div class="cursor-glow"></div>
+  <div class="film-grain"></div>
+  <div class="page-morph-overlay"><div class="morph-spinner"></div></div>
+
+  <header class="glass-header">
+    <a href="index.html" class="brand-logo">
+      <div class="brand-icon">🏎</div>
+      <span>Nostalgia</span>
+    </a>
+    <nav>
+      <ul class="nav-links">
+        <li><a href="index.html" class="nav-link">Home</a></li>
+        <li><a href="lofi.html" class="nav-link">Lofi</a></li>
+        <li><a href="sad.html" class="nav-link">Sad</a></li>
+        <li><a href="alone.html" class="nav-link">Alone</a></li>
+        <li><a href="love.html" class="nav-link">Love</a></li>
+        <li><a href="motivation.html" class="nav-link">Motivation</a></li>
+        <li><a href="nightdrive.html" class="nav-link active">Night Drive</a></li>
+        <li><a href="rain.html" class="nav-link">Rain Vibes</a></li>
+        <li><a href="retro.html" class="nav-link">Retro</a></li>
+        <li><a href="instrumental.html" class="nav-link">Instrumental</a></li>
+        <li><a href="focus.html" class="nav-link">Focus</a></li>
+        <li><a href="discover.html" class="nav-link">Discover</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <div id="main-content" class="app-container">
+    <section class="hero-section">
+      <div class="hero-grid">
+        <div>
+          <div class="hero-tag">🏎 Neon Synthwave Highways</div>
+          <h1 class="hero-title">Cruising through 2 AM neon highways.</h1>
+          <p class="hero-subtitle">Analog synth basslines, pulsing retrowave beats, and nocturnal reflections on wet tarmac.</p>
+          <div class="hero-cta-group">
+            <button class="btn-primary" onclick="window.playerInstance?.loadCategoryPlaylist('nightdrive'); window.playerInstance?.togglePlay();">
+              <span>▶</span> Start Night Drive
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Spotify Night Drive Embed -->
+    <section class="section-margin">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Official Spotify Night Drive Synthwave</h2>
+          <p class="section-subtitle">Retrowave & Synthwave Electronic Collection</p>
+        </div>
+      </div>
+      <div class="glass-card" style="padding:0;overflow:hidden;height:380px;">
+        <iframe src="https://open.spotify.com/embed/playlist/37i9dQZF1DXdLEN7aqioXM?utm_source=generator&theme=0" width="100%" height="380" frameborder="0" allowfullscreen="" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+      </div>
+    </section>
+  </div>
+
+  <div id="yt-player-container"></div>
+
+  <!-- Music Dock -->
+  <div class="player-dock-wrapper">
+    <div class="player-dock">
+      <div class="player-track-info">
+        <div class="track-artwork"><img id="current-track-art" src="https://img.youtube.com/vi/DWcJFNfaw9c/hqdefault.jpg"></div>
+        <div class="track-details">
+          <span class="track-title" id="current-track-title">Night Drive Synthwave</span>
+          <span class="track-artist" id="current-track-artist">Retrowave</span>
+        </div>
+      </div>
+      <div class="player-center">
+        <div class="player-controls">
+          <button class="player-btn" id="prev-btn">⏮</button>
+          <button class="player-btn play-main" id="play-pause-btn">▶</button>
+          <button class="player-btn" id="next-btn">⏭</button>
+          <div class="player-equalizer paused"><div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div><div class="eq-bar"></div></div>
+        </div>
+        <div class="player-progress-container">
+          <span id="curr-time">0:00</span>
+          <div class="progress-bar-wrap" id="progress-bar-wrap"><div class="progress-bar-fill" id="progress-fill"></div></div>
+          <span id="total-time">3:50</span>
+        </div>
+      </div>
+      <div class="player-right">
+        <div class="volume-control-wrap"><input type="range" id="volume-slider" min="0" max="100" value="80"></div>
+        <button class="lang-select-btn" id="queue-toggle-btn">🎵 Queue</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="playlist-drawer" id="playlist-drawer">
+    <div class="drawer-header"><div class="drawer-title">Night Drive Queue</div><button class="drawer-close" id="drawer-close-btn">✕</button></div>
+    <div class="playlist-tracks-list" id="playlist-tracks"></div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
+  <script src="js/moods.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/interactions.js"></script>
+  <script src="js/router.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

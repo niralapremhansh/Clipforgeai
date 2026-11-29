@@ -1,0 +1,226 @@
+"""
+ClipForge AI - Persistent Database-Backed Scheduler
+Survives application restarts and closed browser tabs.
+Periodically scans for due scheduled posts, prevents duplicate publishing,
+and automatically publishes to connected platforms with retry logic.
+"""
+
+import logging
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+from app.database import get_db, row_to_dict
+from app.services.youtube_publisher import upload_video_to_youtube, refresh_access_token
+
+logger = logging.getLogger("clipforge.scheduler")
+
+_scheduler_running = False
+_scheduler_thread: Optional[threading.Thread] = None
+
+def process_due_posts():
+    """
+    Scans for scheduled posts that are due for publication,
+    locks them, and executes the publishing workflow.
+    """
+    with get_db() as conn:
+        try:
+            cursor = conn.execute("""
+                SELECT sp.*, sa.access_token, sa.refresh_token, sa.token_expires_at,
+                       sa.channel_id, c.rendered_file_path, c.title AS clip_title
+                FROM scheduled_posts sp
+                LEFT JOIN social_accounts sa ON sp.social_account_id = sa.id
+                JOIN clips c ON sp.clip_id = c.id
+                WHERE sp.status = 'scheduled'
+                  AND datetime(sp.scheduled_time) <= datetime('now')
+                LIMIT 5;
+            """)
+            due_posts = [dict(row) for row in cursor.fetchall()]
+        except Exception as e:
+            logger.error(f"Error checking due posts: {e}")
+            return
+
+    for post in due_posts:
+        post_id = post["id"]
+        logger.info(f"Processing scheduled post {post_id} ('{post['title']}')...")
+
+        with get_db() as conn:
+            conn.execute(
+                "UPDATE scheduled_posts SET status = 'publishing', attempts = attempts + 1 WHERE id = ?",
+                (post_id,)
+            )
+
+        rendered_path_str = post.get("rendered_file_path")
+        if not rendered_path_str or not Path(rendered_path_str).exists():
+            logger.info(f"Scheduled post {post_id}: Clip '{post['clip_id']}' has no rendered file on disk. Auto-rendering now...")
+            try:
+                from app.routers.render import execute_render_job
+                execute_render_job(post["clip_id"], {})
+                with get_db() as conn:
+                    cursor = conn.execute("SELECT rendered_file_path FROM clips WHERE id = ?", (post["clip_id"],))
+                    row = cursor.fetchone()
+                    if row and row[0]:
+                        rendered_path_str = row[0]
+            except Exception as render_exc:
+                logger.error(f"Auto-render failed for scheduled clip {post['clip_id']}: {render_exc}")
+
+        if not rendered_path_str or not Path(rendered_path_str).exists():
+            err_msg = f"Rendered video file not found on disk: {rendered_path_str}"
+            logger.error(err_msg)
+            with get_db() as conn:
+                conn.execute(
+                    "UPDATE scheduled_posts SET status = 'failed', last_error = ? WHERE id = ?",
+                    (err_msg, post_id)
+                )
+            continue
+
+        platform = post.get("platform", "youtube")
+        # Fallback: if social_account_id was NULL when scheduled, look up user's active connected account
+        if not post.get("access_token"):
+            with get_db() as conn:
+                fallback_acc = conn.execute(
+                    "SELECT id, access_token, refresh_token, channel_id FROM social_accounts WHERE user_id = ? AND platform = ? AND is_connected = 1 ORDER BY created_at DESC LIMIT 1",
+                    (post["user_id"], platform)
+                ).fetchone()
+                if fallback_acc:
+                    post["social_account_id"] = fallback_acc["id"]
+                    post["access_token"] = fallback_acc["access_token"]
+                    post["refresh_token"] = fallback_acc["refresh_token"]
+                    post["channel_id"] = fallback_acc["channel_id"]
+                    conn.execute("UPDATE scheduled_posts SET social_account_id = ? WHERE id = ?", (fallback_acc["id"], post_id))
+
+        if platform == "youtube":
+            access_token = post.get("access_token")
+            refresh_token = post.get("refresh_token")
+            if not access_token and not refresh_token:
+                err_msg = "No connected YouTube account found for this scheduled post."
+                logger.error(err_msg)
+                with get_db() as conn:
+                    conn.execute(
+                        "UPDATE scheduled_posts SET status = 'failed', last_error = ? WHERE id = ?",
+                        (err_msg, post_id)
+                    )
+                continue
+
+            # Auto refresh access token if refresh_token is present to guarantee fresh OAuth session
+            if refresh_token:
+                try:
+                    from app.services.youtube_publisher import refresh_access_token
+                    new_token_data = refresh_access_token(refresh_token)
+                    if new_token_data.get("access_token"):
+                        access_token = new_token_data["access_token"]
+                        with get_db() as conn:
+                            conn.execute(
+                                "UPDATE social_accounts SET access_token = ? WHERE id = ?",
+                                (access_token, post["social_account_id"])
+                            )
+                except Exception as ref_err:
+                    logger.warning(f"Failed to auto-refresh YouTube access token for post {post_id}: {ref_err}")
+
+            try:
+                upload_result = upload_video_to_youtube(
+                    video_path=Path(rendered_path_str),
+                    access_token=access_token,
+                    title=post["title"],
+                    description=post.get("description", ""),
+                    tags=post.get("tags", "").split(",") if post.get("tags") else None
+                )
+
+                with get_db() as conn:
+                    conn.execute("""
+                        UPDATE scheduled_posts
+                        SET status = 'published',
+                            platform_post_id = ?,
+                            platform_url = ?,
+                            published_at = CURRENT_TIMESTAMP,
+                            last_error = NULL
+                        WHERE id = ?;
+                    """, (upload_result["video_id"], upload_result["url"], post_id))
+
+                logger.info(f"Successfully published post {post_id} -> {upload_result['url']}")
+
+            except Exception as e:
+                logger.error(f"Failed to publish post {post_id}: {str(e)}")
+                attempts = post.get("attempts", 1)
+                new_status = "failed" if attempts >= 3 else "scheduled"
+                with get_db() as conn:
+                    conn.execute("""
+                        UPDATE scheduled_posts
+                        SET status = ?,
+                            last_error = ?
+                        WHERE id = ?;
+                    """, (new_status, str(e)[:300], post_id))
+
+        elif platform == "instagram":
+            access_token = post.get("access_token")
+            channel_id = post.get("channel_id") # IG User ID
+            if not access_token or not channel_id:
+                err_msg = "No connected Instagram account or credentials found for this scheduled post."
+                logger.error(err_msg)
+                with get_db() as conn:
+                    conn.execute(
+                        "UPDATE scheduled_posts SET status = 'failed', last_error = ? WHERE id = ?",
+                        (err_msg, post_id)
+                    )
+                continue
+
+            try:
+                from app.services.instagram_publisher import publish_reel_to_instagram
+                from app.services.token_crypto import decrypt_token
+                caption = f"{post.get('title', '')}\n\n{post.get('description', '')}\n{post.get('tags', '')}".strip()
+                ig_result = publish_reel_to_instagram(
+                    video_path=Path(rendered_path_str),
+                    access_token=decrypt_token(access_token),
+                    ig_user_id=channel_id,
+                    caption=caption
+                )
+
+                with get_db() as conn:
+                    conn.execute("""
+                        UPDATE scheduled_posts
+                        SET status = 'published',
+                            platform_post_id = ?,
+                            platform_url = ?,
+                            published_at = CURRENT_TIMESTAMP,
+                            last_error = NULL
+                        WHERE id = ?;
+                    """, (ig_result["media_id"], ig_result["url"], post_id))
+
+                logger.info(f"Successfully published post {post_id} to Instagram Reel -> {ig_result['url']}")
+
+            except Exception as e:
+                logger.error(f"Failed to publish post {post_id} to Instagram: {str(e)}")
+                attempts = post.get("attempts", 1)
+                new_status = "failed" if attempts >= 3 else "scheduled"
+                with get_db() as conn:
+                    conn.execute("""
+                        UPDATE scheduled_posts
+                        SET status = ?,
+                            last_error = ?
+                        WHERE id = ?;
+                    """, (new_status, str(e)[:300], post_id))
+
+def _scheduler_loop():
+    """Background worker loop executing every 10 seconds."""
+    logger.info("Persistent background scheduler loop started.")
+    while _scheduler_running:
+        try:
+            process_due_posts()
+        except Exception as e:
+            logger.error(f"Scheduler exception: {e}")
+        time.sleep(10)
+    logger.info("Persistent background scheduler loop stopped.")
+
+def start_scheduler():
+    """Starts the background scheduler thread if not already running."""
+    global _scheduler_running, _scheduler_thread
+    if not _scheduler_running:
+        _scheduler_running = True
+        _scheduler_thread = threading.Thread(target=_scheduler_loop, daemon=True)
+        _scheduler_thread.start()
+
+def stop_scheduler():
+    """Stops the background scheduler thread."""
+    global _scheduler_running
+    _scheduler_running = False

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- Profile page setup -->
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StepLux | Profile</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="main-header">
+    <a class="brand-logo" href="index.html">StepLux</a>
+    <button id="logout-button">Logout</button>
+  </header>
+
+  <!-- User profile update section -->
+  <main class="profile-layout">
+    <form id="profile-form" class="auth-card">
+      <h1>User Profile</h1>
+      <label>Full Name</label>
+      <input id="profile-name" required>
+      <label>Mobile Number</label>
+      <input id="profile-phone" required>
+      <label>Street</label>
+      <input id="profile-street">
+      <label>City</label>
+      <input id="profile-city">
+      <label>State</label>
+      <input id="profile-state">
+      <label>PIN Code</label>
+      <input id="profile-pin">
+      <button type="submit">Update Profile</button>
+      <p id="profile-message" class="form-message"></p>
+    </form>
+
+    <!-- Change password section -->
+    <form id="password-form" class="auth-card">
+      <h2>Change Password</h2>
+      <label>Old Password</label>
+      <input id="old-password" type="password" required>
+      <label>New Password</label>
+      <input id="new-password" type="password" required>
+      <button type="submit">Change Password</button>
+      <p id="password-message" class="form-message"></p>
+    </form>
+  </main>
+
+  <script src="js/script.js"></script>
+</body>
+</html>

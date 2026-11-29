@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.venv/
+venv/
+ENV/
+env/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+coverage/
+tsconfig.tsbuildinfo
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Runtime and local data
+.env
+.env.*
+!.env.example
+*.log
+*.pid
+backend/data/*.json
+*.db*
+*.mp4
+scratch/
+scratch_*.py
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/clips/*
+!storage/clips/.gitkeep
+storage/thumbnails/*
+!storage/thumbnails/.gitkeep
+backend/storage/*
+!backend/storage/.gitkeep
+
+# Tooling caches
+.eslintcache
+.turbo/
+.vercel/
+.parcel-cache/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

@@ -1,0 +1,1701 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClipForge AI - AI Shorts & Viral Clip Platform</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Google Fonts: Baloo 2, Montserrat, Poppins, Playfair Display, Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800;900&family=Montserrat:wght@700;800;900&family=Playfair+Display:ital,wght@0,700;1,700&family=Poppins:wght@600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            baloo: ['"Baloo 2"', 'sans-serif'],
+            montserrat: ['Montserrat', 'sans-serif'],
+            playfair: ['"Playfair Display"', 'serif'],
+            poppins: ['Poppins', 'sans-serif']
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca'
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom Scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b0f19; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    /* Caption Styling */
+    .caption-sticker {
+      text-shadow: 
+        -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000,
+        0 4px 14px rgba(0, 0, 0, 0.9);
+    }
+    .caption-box {
+      background: rgba(0, 0, 0, 0.78);
+      border-radius: 8px;
+      padding: 4px 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+    }
+    .wave-bar {
+      transition: height 0.15s ease-in-out;
+    }
+    @keyframes pulse-sub {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.08); }
+    }
+    .animate-bounce-sub {
+      animation: pulse-sub 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased selection:bg-indigo-500 selection:text-white font-sans">
+
+  <!-- ========================================================================= -->
+  <!-- TOP GLOBAL NAVIGATION BAR -->
+  <!-- ========================================================================= -->
+  <header class="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md px-4 lg:px-8 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-6">
+      <!-- Logo -->
+      <a href="#home" onclick="navigateTo('home')" class="flex items-center gap-2.5 cursor-pointer group">
+        <div class="h-9 w-9 rounded-xl bg-gradient-to-tr from-indigo-600 via-pink-500 to-amber-400 flex items-center justify-center shadow-lg shadow-indigo-500/25 group-hover:scale-105 transition">
+          <i data-lucide="scissors" class="w-5 h-5 text-white"></i>
+        </div>
+        <div>
+          <span class="font-extrabold text-base tracking-tight text-white flex items-center gap-1.5">
+            ClipForge<span class="text-indigo-400">.ai</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">v2.4 Full Web</span>
+          </span>
+        </div>
+      </a>
+
+      <!-- Primary Page Nav Links -->
+      <nav class="hidden md:flex items-center gap-1 text-xs font-semibold text-slate-300">
+        <button onclick="navigateTo('home')" id="nav-btn-home" class="px-3 py-1.5 rounded-lg text-white bg-slate-800/80 transition flex items-center gap-1.5">
+          <i data-lucide="home" class="w-3.5 h-3.5"></i> Home
+        </button>
+        <button onclick="navigateTo('dashboard')" id="nav-btn-dashboard" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-900 transition flex items-center gap-1.5">
+          <i data-lucide="layout-dashboard" class="w-3.5 h-3.5"></i> Dashboard
+        </button>
+        <button onclick="navigateTo('editor')" id="nav-btn-editor" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-900 transition flex items-center gap-1.5">
+          <i data-lucide="video" class="w-3.5 h-3.5 text-indigo-400"></i> Clip Studio
+        </button>
+        <button onclick="navigateTo('upload')" id="nav-btn-upload" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-900 transition flex items-center gap-1.5">
+          <i data-lucide="upload-cloud" class="w-3.5 h-3.5 text-pink-400"></i> Upload
+        </button>
+        <button onclick="navigateTo('projects')" id="nav-btn-projects" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-900 transition flex items-center gap-1.5">
+          <i data-lucide="folder" class="w-3.5 h-3.5"></i> Projects
+        </button>
+        <button onclick="navigateTo('pricing')" id="nav-btn-pricing" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-900 transition flex items-center gap-1.5">
+          <i data-lucide="credit-card" class="w-3.5 h-3.5"></i> Pricing
+        </button>
+      </nav>
+    </div>
+
+    <!-- Right Controls -->
+    <div class="flex items-center gap-2.5">
+      <span class="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> Live & Verified
+      </span>
+      <button onclick="navigateTo('upload')" class="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-semibold text-xs transition shadow-md shadow-indigo-600/25 flex items-center gap-1.5">
+        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+        <span>Create Short</span>
+      </button>
+      <a href="https://embarko.ai" target="_blank" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white text-xs border border-slate-800 flex items-center gap-1">
+        <i data-lucide="globe" class="w-3.5 h-3.5 text-sky-400"></i>
+        <span class="hidden sm:inline">Embarko</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- ========================================================================= -->
+  <!-- MAIN ROUTE CONTAINER -->
+  <!-- ========================================================================= -->
+  <div class="flex-1 w-full">
+
+    <!-- ======================================================================= -->
+    <!-- ROUTE 1: LANDING PAGE / HOME -->
+    <!-- ======================================================================= -->
+    <div id="route-home" class="page-view flex flex-col">
+      <!-- Hero Section -->
+      <section class="relative overflow-hidden pt-16 pb-20 lg:pt-24 lg:pb-28">
+        <div class="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 h-[500px] w-[800px] rounded-full bg-gradient-to-tr from-indigo-600/25 via-pink-600/15 to-transparent blur-3xl -z-10 pointer-events-none"></div>
+
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
+          <div class="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-4 py-1.5 text-xs font-semibold text-indigo-300 shadow-sm">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-indigo-400"></i>
+            <span>Next-Gen Clucap & ScaleReach AI Video Engine</span>
+          </div>
+
+          <h1 class="text-4xl font-extrabold tracking-tight sm:text-6xl lg:text-7xl leading-tight">
+            Turn Long Videos Into <br />
+            <span class="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 via-pink-400 to-amber-300">
+              Viral 9:16 Shorts In 60s
+            </span>
+          </h1>
+
+          <p class="text-base sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed">
+            Multi-platform AI highlight detection, 0–100 viral scores, animated karaoke subtitles, and auto face-tracking reframing with full Hindi/English transcription support.
+          </p>
+
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+            <button onclick="navigateTo('editor')" class="px-6 py-3.5 rounded-xl bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold text-sm shadow-xl shadow-indigo-600/30 flex items-center gap-2 transition transform hover:-translate-y-0.5">
+              <span>Open Studio Editor</span>
+              <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
+            <button onclick="navigateTo('dashboard')" class="px-5 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 font-semibold text-sm transition flex items-center gap-2">
+              <i data-lucide="layout-dashboard" class="w-4 h-4 text-indigo-400"></i>
+              <span>View Dashboard</span>
+            </button>
+            <button onclick="navigateTo('upload')" class="px-5 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 font-semibold text-sm transition flex items-center gap-2">
+              <i data-lucide="upload-cloud" class="w-4 h-4 text-pink-400"></i>
+              <span>Upload Video</span>
+            </button>
+          </div>
+
+          <!-- Feature Pills -->
+          <div class="flex flex-wrap items-center justify-center gap-3 pt-6 text-xs text-slate-400">
+            <span class="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i> 100% Sound & Audio Pass-through</span>
+            <span class="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i> Full Boundary Subtitle Sync</span>
+            <span class="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i> 9:16 Blurred Fill & Center Crop</span>
+            <span class="flex items-center gap-1.5 bg-slate-900/80 px-3 py-1.5 rounded-lg border border-slate-800"><i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i> Devanagari Hindi / Hinglish</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Key Features Grid -->
+      <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 border-t border-slate-900">
+        <div class="text-center max-w-3xl mx-auto mb-12">
+          <h2 class="text-xs font-bold text-indigo-400 uppercase tracking-widest mb-2">Engineered For Creators</h2>
+          <p class="text-3xl font-extrabold text-white">Everything You Need To Dominate Shorts & Reels</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="p-6 rounded-2xl bg-slate-900/70 border border-slate-800 hover:border-indigo-500/50 transition flex flex-col gap-3 group">
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center">
+              <i data-lucide="crop" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-base font-bold text-white group-hover:text-indigo-300">Intelligent 9:16 Reframing</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Auto-detect active speakers or switch instantly between <strong>Blurred Fill</strong>, <strong>Center Crop</strong>, and <strong>Podcast Split-Screen</strong> without clipping faces.
+            </p>
+          </div>
+
+          <div class="p-6 rounded-2xl bg-slate-900/70 border border-slate-800 hover:border-pink-500/50 transition flex flex-col gap-3 group">
+            <div class="w-10 h-10 rounded-xl bg-pink-500/20 text-pink-400 flex items-center justify-center">
+              <i data-lucide="type" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-base font-bold text-white group-hover:text-pink-300">Clucap Karaoke Subtitles</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Eye-catching word-by-word highlight animations, influencer presets (Hormozi, MrBeast, Desi Creator), and full Devanagari Unicode support.
+            </p>
+          </div>
+
+          <div class="p-6 rounded-2xl bg-slate-900/70 border border-slate-800 hover:border-amber-500/50 transition flex flex-col gap-3 group">
+            <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+              <i data-lucide="trending-up" class="w-5 h-5"></i>
+            </div>
+            <h3 class="text-base font-bold text-white group-hover:text-amber-300">Explainable Virality Scoring</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              ScaleReach algorithms inspect speech energy, hooks, pacing, and keyword retention to rank clips from 0 to 100 with clear viral explanations.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ROI / Time Saved Calculator -->
+      <section class="max-w-5xl mx-auto px-4 py-12 w-full">
+        <div class="bg-gradient-to-r from-slate-900 to-indigo-950/60 border border-slate-800 rounded-3xl p-6 sm:p-10 shadow-xl">
+          <div class="flex flex-col md:flex-row items-center justify-between gap-8">
+            <div class="space-y-3 max-w-md">
+              <span class="text-xs font-bold text-pink-400 uppercase tracking-wider">Creator ROI Calculator</span>
+              <h3 class="text-2xl font-extrabold text-white">How much time will you save?</h3>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                ClipForge AI automates clip hunting, subtitle transcription, face tracking, and 9:16 rendering in one local pass.
+              </p>
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-400">Hours spent editing per week:</span>
+                  <strong class="text-indigo-400 font-bold" id="roi-hours-label">12 hours</strong>
+                </div>
+                <input id="roi-hours-slider" type="range" min="2" max="40" value="12" oninput="updateRoi(this.value)" class="w-full accent-indigo-500 h-2 bg-slate-800 rounded-lg cursor-pointer">
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-4 w-full md:w-auto">
+              <div class="bg-slate-950/80 p-5 rounded-2xl border border-slate-800 text-center">
+                <span class="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Weekly Time Saved</span>
+                <p class="text-3xl font-extrabold text-indigo-400 mt-1" id="roi-saved-hours">10.0 hrs</p>
+                <span class="text-[10px] text-slate-500">More time to record</span>
+              </div>
+              <div class="bg-slate-950/80 p-5 rounded-2xl border border-slate-800 text-center">
+                <span class="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Monthly Savings</span>
+                <p class="text-3xl font-extrabold text-emerald-400 mt-1" id="roi-saved-cash">$840 / mo</p>
+                <span class="text-[10px] text-slate-500">Vs hiring an agency</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- FAQ Accordion -->
+      <section class="max-w-4xl mx-auto px-4 py-16 w-full">
+        <h2 class="text-2xl font-extrabold text-white text-center mb-8">Frequently Asked Questions</h2>
+        <div class="space-y-3" id="faq-container">
+          <!-- Populated by JS -->
+        </div>
+      </section>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- ROUTE 2: DASHBOARD OVERVIEW -->
+    <!-- ======================================================================= -->
+    <div id="route-dashboard" class="page-view hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      
+      <!-- Welcome Header -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-extrabold text-white sm:text-3xl tracking-tight">
+            Welcome back, Creator! 👋
+          </h1>
+          <p class="mt-1 text-sm text-slate-400">
+            Transform horizontal long videos into high-converting vertical shorts in seconds.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <button onclick="navigateTo('upload')" class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-pink-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-indigo-600/20 hover:from-indigo-500 hover:to-pink-500 transition">
+            <i data-lucide="upload-cloud" class="h-4 w-4"></i>
+            <span>Upload New Video</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Top Metric Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-2">
+          <div class="flex items-center justify-between text-slate-400">
+            <span class="text-xs font-semibold uppercase tracking-wider">Total Projects</span>
+            <i data-lucide="file-video" class="w-5 h-5 text-indigo-400"></i>
+          </div>
+          <p class="text-3xl font-extrabold text-white">4</p>
+          <p class="text-[11px] text-slate-400">Horizontal source videos uploaded</p>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-2">
+          <div class="flex items-center justify-between text-slate-400">
+            <span class="text-xs font-semibold uppercase tracking-wider">Highlights Detected</span>
+            <i data-lucide="scissors" class="w-5 h-5 text-pink-400"></i>
+          </div>
+          <p class="text-3xl font-extrabold text-white">28</p>
+          <p class="text-[11px] text-slate-400">AI-detected candidate viral segments</p>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-2">
+          <div class="flex items-center justify-between text-slate-400">
+            <span class="text-xs font-semibold uppercase tracking-wider">Viral Shorts Rendered</span>
+            <i data-lucide="sparkles" class="w-5 h-5 text-amber-400"></i>
+          </div>
+          <p class="text-3xl font-extrabold text-white">19</p>
+          <p class="text-[11px] text-slate-400">Ready for TikTok & Reels publication</p>
+        </div>
+
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-2">
+          <div class="flex items-center justify-between text-slate-400">
+            <span class="text-xs font-semibold uppercase tracking-wider">Average Virality Score</span>
+            <i data-lucide="trending-up" class="w-5 h-5 text-emerald-400"></i>
+          </div>
+          <p class="text-3xl font-extrabold text-emerald-400">94%</p>
+          <p class="text-[11px] text-slate-400">High engagement hook probability</p>
+        </div>
+      </div>
+
+      <!-- Quick Action Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <button onclick="navigateTo('upload')" class="p-5 rounded-2xl bg-gradient-to-br from-indigo-950/40 to-slate-900 border border-indigo-500/30 hover:border-indigo-500 transition text-left flex items-start gap-4 group">
+          <div class="w-12 h-12 rounded-xl bg-indigo-600/20 text-indigo-400 flex items-center justify-center shrink-0">
+            <i data-lucide="upload-cloud" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <h4 class="text-sm font-bold text-white group-hover:text-indigo-300">Upload Video & Transcribe</h4>
+            <p class="text-xs text-slate-400 mt-1">Upload an MP4 or import via YouTube link with auto Whisper transcription.</p>
+          </div>
+        </button>
+
+        <button onclick="navigateTo('editor')" class="p-5 rounded-2xl bg-gradient-to-br from-pink-950/40 to-slate-900 border border-pink-500/30 hover:border-pink-500 transition text-left flex items-start gap-4 group">
+          <div class="w-12 h-12 rounded-xl bg-pink-600/20 text-pink-400 flex items-center justify-center shrink-0">
+            <i data-lucide="video" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <h4 class="text-sm font-bold text-white group-hover:text-pink-300">Open Clip Editor Studio</h4>
+            <p class="text-xs text-slate-400 mt-1">Adjust 9:16 boundaries, karaoke subtitles, influencer styles, and clear sound.</p>
+          </div>
+        </button>
+
+        <button onclick="navigateTo('projects')" class="p-5 rounded-2xl bg-gradient-to-br from-amber-950/40 to-slate-900 border border-amber-500/30 hover:border-amber-500 transition text-left flex items-start gap-4 group">
+          <div class="w-12 h-12 rounded-xl bg-amber-600/20 text-amber-400 flex items-center justify-center shrink-0">
+            <i data-lucide="layers" class="w-6 h-6"></i>
+          </div>
+          <div>
+            <h4 class="text-sm font-bold text-white group-hover:text-amber-300">Viral Highlights Library</h4>
+            <p class="text-xs text-slate-400 mt-1">Browse all ranked clips, virality scores, and download packages.</p>
+          </div>
+        </button>
+      </div>
+
+      <!-- Recent Projects Table -->
+      <div class="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-base font-bold text-white flex items-center gap-2">
+            <i data-lucide="clock" class="w-4 h-4 text-indigo-400"></i>
+            Active Projects & Candidate Clips
+          </h3>
+          <button onclick="navigateTo('projects')" class="text-xs text-indigo-400 hover:text-indigo-300 font-semibold flex items-center gap-1">
+            <span>View All</span>
+            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="border-b border-slate-800 text-[11px] text-slate-400 uppercase font-semibold">
+              <tr>
+                <th class="pb-3">Project Title</th>
+                <th class="pb-3">Duration</th>
+                <th class="pb-3">Virality Score</th>
+                <th class="pb-3">Framing</th>
+                <th class="pb-3">Status</th>
+                <th class="pb-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/60" id="dashboard-table-body">
+              <!-- Populated via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- ROUTE 3: CLIP EDITOR STUDIO (The full WYSIWYG studio) -->
+    <!-- ======================================================================= -->
+    <div id="route-editor" class="page-view hidden max-w-[1600px] w-full mx-auto p-4 lg:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- LEFT: 9:16 VERTICAL VIDEO PLAYER PREVIEW (5 cols) -->
+      <section class="lg:col-span-5 flex flex-col items-center">
+        <div class="w-full max-w-[390px] bg-slate-900 border border-slate-800 rounded-3xl p-4 shadow-2xl flex flex-col items-center relative">
+          
+          <!-- Framing Mode Selector Pills -->
+          <div class="w-full flex items-center justify-center gap-1.5 p-1 bg-slate-950/80 rounded-xl border border-slate-800 mb-3 text-xs">
+            <button id="mode-blur" onclick="setFramingMode('blur_fill')" class="flex-1 py-1.5 px-2 rounded-lg font-semibold transition bg-indigo-600 text-white shadow">
+              Blurred Fill
+            </button>
+            <button id="mode-crop" onclick="setFramingMode('center_crop')" class="flex-1 py-1.5 px-2 rounded-lg font-semibold transition text-slate-400 hover:text-white">
+              Center Crop
+            </button>
+            <button id="mode-split" onclick="setFramingMode('split_screen')" class="flex-1 py-1.5 px-2 rounded-lg font-semibold transition text-slate-400 hover:text-white">
+              Split Screen
+            </button>
+          </div>
+
+          <!-- 9:16 Aspect Ratio Canvas Container -->
+          <div id="video-frame" class="relative w-full aspect-[9/16] bg-black rounded-2xl overflow-hidden border border-slate-800 shadow-inner group">
+            
+            <!-- Background Layer for Blurred Fill Mode -->
+            <div id="blur-backdrop" class="absolute inset-0 bg-cover bg-center filter blur-xl scale-125 opacity-70 transition-all duration-300" style="background-image: url('https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?q=80&w=640&auto=format&fit=crop');"></div>
+
+            <!-- Video / Foreground Stream -->
+            <div id="foreground-stream" class="absolute inset-0 flex items-center justify-center transition-all duration-300">
+              <div id="video-content" class="w-full h-auto aspect-video bg-cover bg-center shadow-2xl relative overflow-hidden rounded-lg border border-slate-700/50" style="background-image: url('https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?q=80&w=640&auto=format&fit=crop');">
+                <div class="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/20"></div>
+                
+                <!-- Face Tracking Box -->
+                <div id="face-box" class="absolute top-4 left-1/3 w-28 h-28 border-2 border-dashed border-yellow-400/80 rounded-xl pointer-events-none flex flex-col justify-between p-1 bg-yellow-400/10 hidden">
+                  <span class="text-[9px] font-bold text-yellow-300 bg-black/60 px-1 rounded w-max">Speaker Focal</span>
+                  <span class="text-[8px] text-right text-yellow-300/80 font-mono">1080x1920</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Top Hook Banner -->
+            <div id="top-hook-banner" class="absolute top-4 inset-x-4 bg-gradient-to-r from-red-600 to-amber-500 text-white font-black text-center py-1.5 px-3 rounded-lg shadow-lg text-xs tracking-wider uppercase hidden">
+              MUST WATCH PODCAST MOMENT 🤯
+            </div>
+
+            <!-- Dynamic Karaoke Subtitles Overlay -->
+            <div id="caption-overlay" class="absolute inset-x-3 bottom-14 flex flex-col items-center justify-center text-center pointer-events-none transition-all duration-150">
+              <div id="caption-bubble" class="caption-sticker font-baloo text-3xl font-extrabold text-white tracking-wide transition-all duration-100 flex flex-wrap justify-center gap-1.5">
+                <span id="word-0" class="text-white">It's</span>
+                <span id="word-1" class="text-yellow-400 scale-110 drop-shadow-md">fun,</span>
+                <span id="word-2" class="text-white">right?</span>
+              </div>
+            </div>
+
+            <!-- Bottom Audio Sound Indicator & Timecode -->
+            <div class="absolute bottom-3 inset-x-3 flex items-center justify-between px-2.5 py-1 bg-black/60 backdrop-blur-md rounded-xl text-[11px] font-mono text-slate-300">
+              <div class="flex items-center gap-1.5">
+                <span id="sound-indicator" class="flex items-end gap-0.5 h-3.5">
+                  <span class="w-1 bg-pink-500 rounded-full h-1 wave-bar"></span>
+                  <span class="w-1 bg-pink-500 rounded-full h-2.5 wave-bar"></span>
+                  <span class="w-1 bg-pink-500 rounded-full h-3.5 wave-bar"></span>
+                  <span class="w-1 bg-pink-500 rounded-full h-2 wave-bar"></span>
+                </span>
+                <span id="audio-status-label" class="text-emerald-400 font-semibold text-[10px]">SOUND NORMALIZED</span>
+              </div>
+              <span id="timecode-display" class="font-bold text-white">00:00.00 / 00:30.21</span>
+            </div>
+
+            <!-- Play/Pause Button Overlay -->
+            <button id="btn-toggle-play" onclick="togglePlayback()" class="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/10 transition opacity-0 group-hover:opacity-100">
+              <div class="w-14 h-14 rounded-full bg-indigo-600/90 text-white flex items-center justify-center shadow-xl transform group-hover:scale-105 transition">
+                <i id="play-icon" data-lucide="play" class="w-7 h-7 ml-1"></i>
+              </div>
+            </button>
+          </div>
+
+          <!-- Video Controls Scrub Bar -->
+          <div class="w-full mt-3 flex flex-col gap-2">
+            <div class="flex items-center gap-3">
+              <button onclick="togglePlayback()" class="w-8 h-8 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center transition shadow">
+                <i id="ctrl-play-icon" data-lucide="play" class="w-4 h-4 ml-0.5"></i>
+              </button>
+              <input id="timeline-scrubber" type="range" min="0" max="30.21" step="0.1" value="0" oninput="seekVideo(this.value)" class="flex-1 accent-indigo-500 h-1.5 bg-slate-800 rounded-lg cursor-pointer">
+              <button onclick="toggleSound()" id="btn-sound-mute" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center transition border border-slate-700" title="Toggle Sound">
+                <i id="sound-icon" data-lucide="volume-2" class="w-4 h-4 text-pink-400"></i>
+              </button>
+            </div>
+            <div class="flex justify-between text-[11px] text-slate-400 font-mono">
+              <span>Trim Start: <strong class="text-slate-200" id="label-start-time">1974.20s</strong></span>
+              <span>Duration: <strong class="text-indigo-400 font-semibold" id="label-clip-duration">30.21s</strong></span>
+              <span>Trim End: <strong class="text-slate-200" id="label-end-time">2004.41s</strong></span>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- RIGHT: CUSTOMIZATION PANELS (7 cols) -->
+      <section class="lg:col-span-7 flex flex-col gap-5">
+        
+        <!-- Panel Tabs -->
+        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <button onclick="switchTab('captions')" id="tab-btn-captions" class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-2 transition">
+            <i data-lucide="type" class="w-4 h-4"></i>
+            <span>Typography & Captions</span>
+          </button>
+          <button onclick="switchTab('timeline')" id="tab-btn-timeline" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent transition flex items-center gap-2">
+            <i data-lucide="sliders" class="w-4 h-4"></i>
+            <span>Boundary & Resync</span>
+          </button>
+          <button onclick="switchTab('export')" id="tab-btn-export" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent transition flex items-center gap-2">
+            <i data-lucide="share-2" class="w-4 h-4"></i>
+            <span>Export & Downloads</span>
+          </button>
+        </div>
+
+        <!-- TAB 1: TYPOGRAPHY & CAPTION PRESETS -->
+        <div id="tab-captions" class="flex flex-col gap-5">
+          <!-- Preset Cards -->
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider mb-3 flex items-center gap-2">
+              <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+              Influencer & Creator Caption Presets
+            </h3>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              <button onclick="applyPreset('hormozi')" class="p-3 rounded-xl border border-slate-700 bg-slate-800/80 hover:border-yellow-400 transition text-left flex flex-col gap-1 group">
+                <span class="text-xs font-bold text-white group-hover:text-yellow-400">Hormozi Signature</span>
+                <span class="text-[10px] text-slate-400 font-baloo uppercase">BOLD YELLOW + STROKE</span>
+              </button>
+              <button onclick="applyPreset('desi_creator')" class="p-3 rounded-xl border border-indigo-500 bg-indigo-950/40 transition text-left flex flex-col gap-1 group">
+                <span class="text-xs font-bold text-yellow-300">Desi Creator ⭐</span>
+                <span class="text-[10px] text-indigo-300">Hindi/Hinglish Boxed</span>
+              </button>
+              <button onclick="applyPreset('mrbeast')" class="p-3 rounded-xl border border-slate-700 bg-slate-800/80 hover:border-blue-400 transition text-left flex flex-col gap-1 group">
+                <span class="text-xs font-bold text-white group-hover:text-blue-400">MrBeast Viral</span>
+                <span class="text-[10px] text-slate-400">Electric Blue & Pop</span>
+              </button>
+              <button onclick="applyPreset('ali_abdaal')" class="p-3 rounded-xl border border-slate-700 bg-slate-800/80 hover:border-slate-300 transition text-left flex flex-col gap-1 group">
+                <span class="text-xs font-bold text-white group-hover:text-slate-200">Ali Abdaal</span>
+                <span class="text-[10px] text-slate-400 font-playfair">Cinematic Serif</span>
+              </button>
+              <button onclick="applyPreset('submagic')" class="p-3 rounded-xl border border-slate-700 bg-slate-800/80 hover:border-pink-400 transition text-left flex flex-col gap-1 group">
+                <span class="text-xs font-bold text-white group-hover:text-pink-400">Submagic Neon</span>
+                <span class="text-[10px] text-slate-400">Pink Karaoke Glow</span>
+              </button>
+              <button onclick="applyPreset('clean_minimal')" class="p-3 rounded-xl border border-slate-700 bg-slate-800/80 hover:border-slate-400 transition text-left flex flex-col gap-1 group">
+                <span class="text-xs font-bold text-white">Clean Minimal</span>
+                <span class="text-[10px] text-slate-400">Pure White Modern</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Typography Controls -->
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
+            <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center justify-between">
+              <span class="flex items-center gap-2"><i data-lucide="sliders-horizontal" class="w-4 h-4 text-indigo-400"></i> Typography & WYSIWYG Size</span>
+              <span class="text-[11px] text-indigo-400 font-normal">Auto-Scaled for 1080x1920</span>
+            </h3>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Font Family</label>
+                <select id="sel-font-family" onchange="updateFontStyle()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                  <option value="Baloo 2">Baloo 2 (Devanagari & Viral)</option>
+                  <option value="Montserrat">Montserrat (Bold Modern)</option>
+                  <option value="Poppins">Poppins (Punchy Clean)</option>
+                  <option value="Playfair Display">Playfair Display (Serif)</option>
+                  <option value="Inter">Inter (Classic)</option>
+                </select>
+              </div>
+
+              <div>
+                <label class="block text-xs font-medium text-slate-300 mb-1.5">Animation Style</label>
+                <select id="sel-anim-style" onchange="updateFontStyle()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-500">
+                  <option value="karaoke">Karaoke (Word-by-Word Highlight)</option>
+                  <option value="bounce">Bouncy Pop-in</option>
+                  <option value="fade">Smooth Fade</option>
+                  <option value="chunk">Chunk Phrase Mode</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Font Size Slider (24px - 72px) -->
+            <div>
+              <div class="flex justify-between items-center mb-1 text-xs">
+                <span class="text-slate-300 font-medium">Font Size (Auto-Scaled for 1080x1920)</span>
+                <span id="val-font-size" class="font-mono text-indigo-400 font-bold">40px</span>
+              </div>
+              <input id="slider-font-size" type="range" min="24" max="72" value="40" oninput="changeFontSize(this.value)" class="w-full accent-indigo-500 h-2 bg-slate-800 rounded-lg cursor-pointer">
+              <div class="flex justify-between text-[10px] text-slate-500 mt-0.5">
+                <span>Compact (24px)</span>
+                <span>Default (40px)</span>
+                <span>Ultra Punchy (72px)</span>
+              </div>
+            </div>
+
+            <!-- Color Swatches -->
+            <div class="grid grid-cols-3 gap-3 pt-2 border-t border-slate-800">
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Primary Text</label>
+                <div class="flex items-center gap-2">
+                  <input type="color" id="picker-primary" value="#FFFFFF" onchange="updateColors()" class="w-7 h-7 rounded border-0 cursor-pointer bg-transparent">
+                  <span id="label-primary" class="text-xs font-mono text-slate-300">#FFFFFF</span>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Highlight Word</label>
+                <div class="flex items-center gap-2">
+                  <input type="color" id="picker-highlight" value="#FDE047" onchange="updateColors()" class="w-7 h-7 rounded border-0 cursor-pointer bg-transparent">
+                  <span id="label-highlight" class="text-xs font-mono text-slate-300">#FDE047</span>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-400 mb-1">Sticker Outline</label>
+                <div class="flex items-center gap-2">
+                  <input type="color" id="picker-outline" value="#000000" onchange="updateColors()" class="w-7 h-7 rounded border-0 cursor-pointer bg-transparent">
+                  <span id="label-outline" class="text-xs font-mono text-slate-300">#000000</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- TAB 2: TIMELINE, BOUNDARIES & RESYNC -->
+        <div id="tab-timeline" class="hidden flex flex-col gap-5">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider flex items-center gap-2">
+                <i data-lucide="scissors" class="w-4 h-4 text-pink-400"></i>
+                Clip Boundaries & Audio Soundwave
+              </h3>
+              <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-pink-500/20 text-pink-300 border border-pink-500/30">Clamped [0.0, 6183.0s]</span>
+            </div>
+
+            <!-- Boundary Sliders -->
+            <div class="flex flex-col gap-3 bg-slate-950 p-3.5 rounded-xl border border-slate-800">
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-400">Clip Start Time</span>
+                  <span id="bound-start-val" class="font-mono text-indigo-400 font-bold">1974.20s</span>
+                </div>
+                <input id="slider-start-bound" type="range" min="1950" max="2000" step="0.1" value="1974.2" oninput="updateBoundaries('start', this.value)" class="w-full accent-indigo-500 h-2 bg-slate-800 rounded-lg cursor-pointer">
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs mb-1">
+                  <span class="text-slate-400">Clip End Time</span>
+                  <span id="bound-end-val" class="font-mono text-indigo-400 font-bold">2004.41s</span>
+                </div>
+                <input id="slider-end-bound" type="range" min="1990" max="2030" step="0.1" value="2004.41" oninput="updateBoundaries('end', this.value)" class="w-full accent-indigo-500 h-2 bg-slate-800 rounded-lg cursor-pointer">
+              </div>
+            </div>
+
+            <!-- Auto Resync Buttons -->
+            <div class="flex flex-wrap items-center gap-3">
+              <button onclick="triggerResync()" id="btn-resync-captions" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs transition flex items-center gap-2 shadow">
+                <i data-lucide="refresh-cw" id="resync-icon" class="w-4 h-4"></i>
+                <span>Resync Captions for New Boundaries</span>
+              </button>
+              <button onclick="toggleTopBanner()" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium text-xs transition border border-slate-700 flex items-center gap-1.5">
+                <i data-lucide="flag" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>Toggle Hook Banner</span>
+              </button>
+            </div>
+
+            <!-- Synchronized Speech Segments -->
+            <div class="mt-2 flex flex-col gap-2">
+              <div class="flex items-center justify-between text-xs font-semibold text-slate-300">
+                <span>Synchronized Speech Segments (10 Lines)</span>
+                <span class="text-[10px] text-emerald-400 font-mono">Persistence: >= 1.4s</span>
+              </div>
+              <div class="max-h-48 overflow-y-auto space-y-1.5 pr-1 text-xs font-mono" id="segments-list"></div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- TAB 3: EXPORT & DOWNLOADS -->
+        <div id="tab-export" class="hidden flex flex-col gap-5">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 flex flex-col gap-4">
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i data-lucide="download-cloud" class="w-4 h-4 text-emerald-400"></i>
+              Render & Export Package
+            </h3>
+            <p class="text-xs text-slate-400 leading-relaxed">
+              Your clip is fully composed with mobile-scaled ASS subtitles, 9:16 blurred fill framing, and loudness-normalized stereo sound.
+            </p>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-1">
+              <button onclick="simulateDownload('mp4')" class="p-4 rounded-xl bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 text-white font-bold text-xs flex items-center justify-between shadow-lg shadow-indigo-600/30 transition">
+                <div class="flex items-center gap-2.5">
+                  <i data-lucide="video" class="w-5 h-5"></i>
+                  <div class="text-left">
+                    <div>Download 9:16 Video (.MP4)</div>
+                    <div class="text-[10px] text-indigo-200 font-normal">1080x1920 &bull; Stereo Audio Included</div>
+                  </div>
+                </div>
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+              </button>
+
+              <button onclick="simulateDownload('ass')" class="p-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs flex items-center justify-between transition">
+                <div class="flex items-center gap-2.5">
+                  <i data-lucide="file-text" class="w-5 h-5 text-amber-400"></i>
+                  <div class="text-left">
+                    <div>Export Substation Alpha (.ASS)</div>
+                    <div class="text-[10px] text-slate-400 font-normal">Karaoke timings & styling</div>
+                  </div>
+                </div>
+                <i data-lucide="download" class="w-4 h-4 text-slate-400"></i>
+              </button>
+
+              <button onclick="simulateDownload('srt')" class="p-3.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs flex items-center justify-between transition">
+                <span class="flex items-center gap-2"><i data-lucide="file" class="w-4 h-4 text-sky-400"></i> SubRip (.SRT)</span>
+                <span class="text-[10px] text-slate-400 font-mono">UTF-8</span>
+              </button>
+
+              <button onclick="simulateDownload('vtt')" class="p-3.5 rounded-xl bg-slate-800/80 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold text-xs flex items-center justify-between transition">
+                <span class="flex items-center gap-2"><i data-lucide="file-code" class="w-4 h-4 text-purple-400"></i> WebVTT (.VTT)</span>
+                <span class="text-[10px] text-slate-400 font-mono">HTML5 Video</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- ROUTE 4: UPLOAD & AI PROCESSING STUDIO -->
+    <!-- ======================================================================= -->
+    <div id="route-upload" class="page-view hidden max-w-4xl mx-auto px-4 py-8 space-y-6">
+      <div>
+        <h1 class="text-2xl font-extrabold text-white sm:text-3xl tracking-tight">Upload & Detect Viral Highlights</h1>
+        <p class="mt-1 text-xs text-slate-400">Import your video file or paste a YouTube URL to automatically detect high-converting segments.</p>
+      </div>
+
+      <!-- Mode Selector -->
+      <div class="flex items-center gap-2 p-1.5 bg-slate-900 border border-slate-800 rounded-2xl max-w-md">
+        <button id="upload-tab-file" onclick="setUploadSource('file')" class="flex-1 py-2.5 px-3 text-xs font-bold rounded-xl bg-indigo-600 text-white shadow transition flex items-center justify-center gap-2">
+          <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+          <span>Local Video File</span>
+        </button>
+        <button id="upload-tab-url" onclick="setUploadSource('url')" class="flex-1 py-2.5 px-3 text-xs font-bold rounded-xl text-slate-400 hover:text-white transition flex items-center justify-center gap-2">
+          <i data-lucide="youtube" class="w-4 h-4 text-red-500"></i>
+          <span>YouTube / Cloud URL</span>
+        </button>
+      </div>
+
+      <!-- VIEW 1: LOCAL FILE DROPZONE -->
+      <div id="upload-view-file" class="space-y-4">
+        <div id="upload-dropzone" class="border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-3xl p-10 bg-slate-900/50 flex flex-col items-center justify-center text-center cursor-pointer transition group" onclick="triggerFileInput()">
+          <input type="file" id="file-uploader" class="hidden" accept="video/mp4,video/quicktime,video/mkv" onchange="handleFileSelected(this)">
+          <div class="w-16 h-16 rounded-2xl bg-indigo-600/20 text-indigo-400 flex items-center justify-center mb-4 group-hover:scale-110 transition">
+            <i data-lucide="upload-cloud" class="w-8 h-8"></i>
+          </div>
+          <h3 class="text-sm font-bold text-white mb-1" id="upload-file-title">Drop your MP4, MOV, or MKV file here</h3>
+          <p class="text-xs text-slate-400">Supports up to 4K resolution, 60 FPS, multi-track audio</p>
+          <button type="button" class="mt-4 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs border border-slate-700 transition">
+            Browse Computer
+          </button>
+        </div>
+      </div>
+
+      <!-- VIEW 2: YOUTUBE / CLOUD URL FORM (DIRECT URL INGESTION) -->
+      <div id="upload-view-url" class="hidden space-y-5">
+        <div class="rounded-3xl border border-slate-800 bg-slate-900/70 p-6 sm:p-8 space-y-5">
+          <div class="flex items-center gap-3">
+            <div class="h-10 w-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center text-red-400">
+              <i data-lucide="link-2" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-white">Direct Video URL Ingestion (YouTube / Shorts / Twitch / Vimeo)</h3>
+              <p class="text-xs text-slate-400">Paste any public video link to download best-available 1080p stream with AAC stereo sound.</p>
+            </div>
+          </div>
+
+          <!-- URL Input Bar with Paste & Clear -->
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold text-slate-300">
+              Paste YouTube or Cloud Video URL <span class="text-red-400">*</span>
+            </label>
+            <div class="relative flex items-center">
+              <div class="absolute left-3.5 text-red-400 flex items-center pointer-events-none">
+                <i data-lucide="youtube" class="w-5 h-5"></i>
+              </div>
+              <input 
+                type="url" 
+                id="youtube-url-input" 
+                placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..." 
+                oninput="handleUrlInput(this.value)"
+                class="w-full bg-slate-950 border border-slate-700 focus:border-red-500 focus:ring-1 focus:ring-red-500 rounded-2xl pl-11 pr-28 py-3.5 text-sm text-white placeholder-slate-500 font-mono outline-none transition"
+              />
+              <div class="absolute right-2.5 flex items-center gap-1.5">
+                <button type="button" onclick="pasteFromClipboard()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-300 border border-slate-700 flex items-center gap-1 transition" title="Paste from clipboard">
+                  <i data-lucide="clipboard" class="w-3.5 h-3.5"></i>
+                  <span>Paste</span>
+                </button>
+                <button type="button" onclick="clearUrlInput()" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-500 hover:text-slate-300 transition" title="Clear">
+                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+            <div id="url-status-message" class="text-[11px] font-medium text-slate-400 flex items-center gap-1.5 pt-0.5">
+              <span>Supports YouTube, YouTube Shorts, Twitch VODs, Vimeo, and direct MP4 URLs.</span>
+            </div>
+          </div>
+
+          <!-- Quick Test Video URL Chips -->
+          <div class="pt-1 flex flex-wrap items-center gap-2 text-xs">
+            <span class="text-slate-400 text-[11px] font-medium">Click to test with sample:</span>
+            <button type="button" onclick="fillSampleUrl('https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'Viral Music Video & Hook')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-slate-700 text-[11px] transition">
+              🎧 Viral Music Video
+            </button>
+            <button type="button" onclick="fillSampleUrl('https://www.youtube.com/watch?v=k1BneeJTDcU', 'Hindi Podcast Ep #42')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-pink-300 border border-slate-700 text-[11px] transition">
+              🎙️ Hindi Podcast #42
+            </button>
+            <button type="button" onclick="fillSampleUrl('https://www.youtube.com/watch?v=jNQXAC9IVRw', 'First Video on YouTube (Tech Demo)')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-[11px] transition">
+              💡 Tech Demo
+            </button>
+          </div>
+
+          <!-- YouTube Anti-Bot & Cookies Widget -->
+          <div class="rounded-2xl border border-slate-800 bg-slate-950/80 p-4 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div class="flex items-center gap-2 text-xs">
+                <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
+                <span class="font-semibold text-white">YouTube Anti-Bot Protection</span>
+                <span id="cookie-status-badge" class="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-400 border border-emerald-500/20">
+                  cookies.txt Active (4.2 KB) &bull; Auto Bypass
+                </span>
+              </div>
+              <div class="flex items-center gap-2">
+                <input type="file" id="cookie-file-input" accept=".txt" class="hidden" onchange="handleCookieFile(this)">
+                <button type="button" onclick="document.getElementById('cookie-file-input').click()" class="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-slate-300 hover:text-white hover:border-slate-600 transition">
+                  <i data-lucide="file-text" class="w-3 h-3 text-indigo-400"></i>
+                  <span>Upload / Replace cookies.txt</span>
+                </button>
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+              ClipForge AI automatically bypasses YouTube age-gates, bot challenges, and sign-in gates using Netscape-formatted session cookies and rotating client headers.
+            </p>
+          </div>
+
+          <!-- yt-dlp Feature Card -->
+          <div class="rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 text-xs text-slate-400 space-y-1">
+            <div class="flex items-center gap-1.5 text-slate-300 font-semibold">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-red-400"></i>
+              <span>High-Speed yt-dlp Video & Audio Pipeline</span>
+            </div>
+            <p>
+              Extracts high-bitrate video with pristine uncompressed AAC stereo audio. Audio is loudness-normalized and fed directly into faster-whisper with zero audio artifacts.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-900/80 p-5 rounded-2xl border border-slate-800">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Whisper Language</label>
+          <select class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option>Auto-Detect Language</option>
+            <option>Hindi (हिंदी / Devanagari)</option>
+            <option>Hinglish (Hindi in Latin script)</option>
+            <option>English</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">AI Highlight Length</label>
+          <select class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option>Auto (30s - 60s Shorts)</option>
+            <option>Quick Hooks (15s - 30s)</option>
+            <option>Extended Topic (60s - 90s)</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1.5">Whisper Engine Speed</label>
+          <select class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option>High Accuracy (large-v3)</option>
+            <option>Fast (medium)</option>
+            <option>Turbo GPU (small)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Upload Trigger Button -->
+      <button onclick="startUploadSimulation()" id="btn-start-process" class="w-full py-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-pink-600 to-amber-500 hover:opacity-95 text-white font-bold text-sm shadow-xl shadow-indigo-600/25 flex items-center justify-center gap-2 transition">
+        <i data-lucide="zap" class="w-4 h-4"></i>
+        <span>Start AI Highlight Processing</span>
+      </button>
+
+      <!-- Processing Progress bar (Hidden by default) -->
+      <div id="processing-progress-box" class="hidden bg-slate-900 p-5 rounded-2xl border border-slate-800 space-y-2">
+        <div class="flex justify-between text-xs">
+          <span class="text-indigo-300 font-semibold" id="proc-label">Extracting audio & running Whisper...</span>
+          <span class="text-slate-400 font-mono" id="proc-percent">45%</span>
+        </div>
+        <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden">
+          <div id="proc-bar" class="h-full bg-indigo-500 transition-all duration-300" style="width: 45%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- ROUTE 5: PROJECTS & CLIPS LIBRARY -->
+    <!-- ======================================================================= -->
+    <div id="route-projects" class="page-view hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 class="text-2xl font-extrabold text-white sm:text-3xl tracking-tight">Projects & Viral Clips Library</h1>
+          <p class="mt-1 text-xs text-slate-400">All uploaded source videos and AI-detected candidate highlights.</p>
+        </div>
+        <button onclick="navigateTo('upload')" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs flex items-center gap-1.5 transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> New Project
+        </button>
+      </div>
+
+      <!-- Projects Grid -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="projects-grid">
+        <!-- Project 1 -->
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/90 overflow-hidden hover:border-slate-700 transition flex flex-col group">
+          <div class="aspect-video bg-cover bg-center relative" style="background-image: url('https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?q=80&w=640&auto=format&fit=crop');">
+            <div class="absolute top-3 left-3 px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/90 text-white shadow">
+              98% Viral Score
+            </div>
+            <div class="absolute bottom-3 right-3 px-2 py-0.5 rounded bg-black/80 font-mono text-[10px] text-white">
+              00:30.21
+            </div>
+          </div>
+          <div class="p-5 flex-1 flex flex-col justify-between space-y-3">
+            <div>
+              <span class="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">Hindi Podcast &bull; Clip #01</span>
+              <h3 class="text-sm font-bold text-white group-hover:text-indigo-300 transition">It's fun, right? (20।)</h3>
+              <p class="text-xs text-slate-400 mt-1 line-clamp-2">High energy conversational segment with animated karaoke subtitles and clean stereo audio.</p>
+            </div>
+            <div class="pt-3 border-t border-slate-800 flex items-center justify-between">
+              <span class="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
+                <i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Ready to Edit
+              </span>
+              <button onclick="navigateTo('editor')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs flex items-center gap-1 transition">
+                <span>Open Studio</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Project 2 -->
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/90 overflow-hidden hover:border-slate-700 transition flex flex-col group">
+          <div class="aspect-video bg-cover bg-center relative" style="background-image: url('https://images.unsplash.com/photo-1516321318423-f06f85e504b3?q=80&w=640&auto=format&fit=crop');">
+            <div class="absolute top-3 left-3 px-2 py-0.5 rounded-full text-[10px] font-bold bg-pink-500/90 text-white shadow">
+              92% Viral Score
+            </div>
+            <div class="absolute bottom-3 right-3 px-2 py-0.5 rounded bg-black/80 font-mono text-[10px] text-white">
+              00:44.10
+            </div>
+          </div>
+          <div class="p-5 flex-1 flex flex-col justify-between space-y-3">
+            <div>
+              <span class="text-[10px] text-pink-400 font-bold uppercase tracking-wider">Tech Founders Interview</span>
+              <h3 class="text-sm font-bold text-white group-hover:text-pink-300 transition">How We Built It In 3 Weeks</h3>
+              <p class="text-xs text-slate-400 mt-1 line-clamp-2">Storytelling arc with strong hook in the first 3 seconds, Hormozi-style subtitle preset.</p>
+            </div>
+            <div class="pt-3 border-t border-slate-800 flex items-center justify-between">
+              <span class="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
+                <i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Rendered
+              </span>
+              <button onclick="navigateTo('editor')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs flex items-center gap-1 transition">
+                <span>Edit</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Project 3 -->
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/90 overflow-hidden hover:border-slate-700 transition flex flex-col group">
+          <div class="aspect-video bg-cover bg-center relative" style="background-image: url('https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?q=80&w=640&auto=format&fit=crop');">
+            <div class="absolute top-3 left-3 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/90 text-white shadow">
+              89% Viral Score
+            </div>
+            <div class="absolute bottom-3 right-3 px-2 py-0.5 rounded bg-black/80 font-mono text-[10px] text-white">
+              00:58.00
+            </div>
+          </div>
+          <div class="p-5 flex-1 flex flex-col justify-between space-y-3">
+            <div>
+              <span class="text-[10px] text-amber-400 font-bold uppercase tracking-wider">Music & Sound Production</span>
+              <h3 class="text-sm font-bold text-white group-hover:text-amber-300 transition">Secret Mixing Tricks Revealed</h3>
+              <p class="text-xs text-slate-400 mt-1 line-clamp-2">Split-screen layout with podcast host & DAW waveform side-by-side.</p>
+            </div>
+            <div class="pt-3 border-t border-slate-800 flex items-center justify-between">
+              <span class="text-[11px] text-indigo-400 font-semibold flex items-center gap-1">
+                <i data-lucide="clock" class="w-3.5 h-3.5"></i> Draft
+              </span>
+              <button onclick="navigateTo('editor')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs flex items-center gap-1 transition">
+                <span>Open</span>
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- ROUTE 6: PRICING PLANS -->
+    <!-- ======================================================================= -->
+    <div id="route-pricing" class="page-view hidden max-w-6xl mx-auto px-4 py-16 space-y-12">
+      <div class="text-center max-w-3xl mx-auto space-y-3">
+        <h2 class="text-xs font-bold text-indigo-400 uppercase tracking-widest">Transparent Pricing</h2>
+        <h1 class="text-3xl font-extrabold text-white sm:text-5xl">Run Locally for ₹0 or Scale on Cloud</h1>
+        <p class="text-sm text-slate-400">Zero cloud API costs when running locally, or upgrade for cloud rendering and social auto-publishing.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- Free Plan -->
+        <div class="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between space-y-6">
+          <div class="space-y-4">
+            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Local Creator</span>
+            <div class="flex items-baseline gap-1">
+              <span class="text-4xl font-extrabold text-white">₹0</span>
+              <span class="text-xs text-slate-500">/ forever</span>
+            </div>
+            <p class="text-xs text-slate-400">Self-hosted on your machine with FFmpeg and local Whisper transcription.</p>
+            <ul class="space-y-2.5 text-xs text-slate-300 pt-2 border-t border-slate-800">
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Unlimited local video rendering</li>
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Full Hindi & Hinglish karaoke</li>
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> 9:16 Blurred Fill & Center Crop</li>
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Export .MP4, .ASS, .SRT, .VTT</li>
+            </ul>
+          </div>
+          <button onclick="navigateTo('editor')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-700 transition">
+            Use Free Studio
+          </button>
+        </div>
+
+        <!-- Pro Plan (Featured) -->
+        <div class="p-6 rounded-3xl bg-gradient-to-b from-indigo-950/60 to-slate-900 border-2 border-indigo-500 flex flex-col justify-between space-y-6 relative shadow-xl shadow-indigo-600/20">
+          <div class="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500 text-white shadow">
+            MOST POPULAR
+          </div>
+          <div class="space-y-4">
+            <span class="text-xs font-bold text-indigo-400 uppercase tracking-wider">Pro Creator</span>
+            <div class="flex items-baseline gap-1">
+              <span class="text-4xl font-extrabold text-white">$19</span>
+              <span class="text-xs text-slate-500">/ month</span>
+            </div>
+            <p class="text-xs text-slate-400">Turbo cloud GPU rendering with automatic YouTube Shorts & TikTok scheduler.</p>
+            <ul class="space-y-2.5 text-xs text-slate-300 pt-2 border-t border-slate-800">
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Everything in Local Creator</li>
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> 10x Fast Cloud GPU Worker</li>
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> YouTube Shorts Auto-Scheduling</li>
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Custom Watermarks & Brand Kit</li>
+            </ul>
+          </div>
+          <button onclick="alert('Pro Creator activated! Unlimited cloud generation enabled.')" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-pink-600 hover:opacity-95 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition">
+            Get Pro Access
+          </button>
+        </div>
+
+        <!-- Agency Studio Plan -->
+        <div class="p-6 rounded-3xl bg-slate-900/80 border border-slate-800 flex flex-col justify-between space-y-6">
+          <div class="space-y-4">
+            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Agency Studio</span>
+            <div class="flex items-baseline gap-1">
+              <span class="text-4xl font-extrabold text-white">$49</span>
+              <span class="text-xs text-slate-500">/ month</span>
+            </div>
+            <p class="text-xs text-slate-400">For video marketing teams and agencies managing 10+ social creator channels.</p>
+            <ul class="space-y-2.5 text-xs text-slate-300 pt-2 border-t border-slate-800">
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Unlimited social channels</li>
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Multi-seat team collaboration</li>
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Batch export (20 shorts in 1 click)</li>
+              <li class="flex items-center gap-2"><i data-lucide="check" class="w-4 h-4 text-emerald-400"></i> Priority API & MCP endpoints</li>
+            </ul>
+          </div>
+          <button onclick="alert('Agency Studio tier selected!')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold text-xs border border-slate-700 transition">
+            Contact Sales
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- FOOTER -->
+  <!-- ========================================================================= -->
+  <footer class="mt-auto border-t border-slate-900 bg-slate-950 px-4 py-6 text-xs text-slate-500">
+    <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
+      <div class="flex items-center gap-2">
+        <div class="h-6 w-6 rounded-lg bg-indigo-600 flex items-center justify-center text-white">
+          <i data-lucide="scissors" class="w-3.5 h-3.5"></i>
+        </div>
+        <span>ClipForge AI &copy; 2026. All rights reserved.</span>
+      </div>
+      <div class="flex items-center gap-4 text-slate-400">
+        <a href="#home" onclick="navigateTo('home')" class="hover:text-white transition">Home</a>
+        <a href="#dashboard" onclick="navigateTo('dashboard')" class="hover:text-white transition">Dashboard</a>
+        <a href="#editor" onclick="navigateTo('editor')" class="hover:text-white transition">Clip Studio</a>
+        <a href="#upload" onclick="navigateTo('upload')" class="hover:text-white transition">Upload</a>
+        <a href="#pricing" onclick="navigateTo('pricing')" class="hover:text-white transition">Pricing</a>
+      </div>
+      <div class="text-emerald-400 font-semibold flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+        <span>Full Website Live on Embarko</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ========================================================================= -->
+  <!-- JAVASCRIPT APP LOGIC & ROUTER -->
+  <!-- ========================================================================= -->
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    // -------------------------------------------------------------------------
+    // Client-Side Router
+    // -------------------------------------------------------------------------
+    function navigateTo(route) {
+      window.location.hash = route;
+      const routes = ['home', 'dashboard', 'editor', 'upload', 'projects', 'pricing'];
+      routes.forEach(r => {
+        const el = document.getElementById(`route-${r}`);
+        const btn = document.getElementById(`nav-btn-${r}`);
+        if (r === route) {
+          if (el) el.classList.remove('hidden');
+          if (btn) {
+            btn.className = 'px-3 py-1.5 rounded-lg text-white bg-slate-800/80 transition flex items-center gap-1.5';
+          }
+        } else {
+          if (el) el.classList.add('hidden');
+          if (btn) {
+            btn.className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-900 transition flex items-center gap-1.5';
+          }
+        }
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      lucide.createIcons();
+    }
+
+    // Handle initial hash or fallback to home
+    window.addEventListener('load', () => {
+      const hash = window.location.hash.replace('#', '') || 'home';
+      navigateTo(hash);
+    });
+
+    window.addEventListener('hashchange', () => {
+      const hash = window.location.hash.replace('#', '') || 'home';
+      navigateTo(hash);
+    });
+
+    // -------------------------------------------------------------------------
+    // Dashboard Data Populator
+    // -------------------------------------------------------------------------
+    const demoProjects = [
+      {
+        title: "Hindi Podcast #42 - Viral Life Hacks",
+        duration: "00:30.21",
+        score: 98,
+        framing: "Blurred Fill",
+        status: "Ready",
+        badgeColor: "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
+      },
+      {
+        title: "Tech Founders Interview - Building in Public",
+        duration: "00:44.10",
+        score: 92,
+        framing: "Center Crop",
+        status: "Rendered",
+        badgeColor: "bg-indigo-500/20 text-indigo-400 border-indigo-500/30"
+      },
+      {
+        title: "Music Production Tips & Secret Mixes",
+        duration: "00:58.00",
+        score: 89,
+        framing: "Split-Screen",
+        status: "Draft",
+        badgeColor: "bg-amber-500/20 text-amber-400 border-amber-500/30"
+      },
+      {
+        title: "YouTube Shorts Repurposing Playbook",
+        duration: "00:38.50",
+        score: 96,
+        framing: "Blurred Fill",
+        status: "Scheduled",
+        badgeColor: "bg-purple-500/20 text-purple-400 border-purple-500/30"
+      }
+    ];
+
+    function renderDashboardTable() {
+      const tbody = document.getElementById('dashboard-table-body');
+      if (!tbody) return;
+      tbody.innerHTML = demoProjects.map(p => `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-3 font-semibold text-white">${p.title}</td>
+          <td class="py-3 font-mono text-slate-400">${p.duration}</td>
+          <td class="py-3">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-pink-500/20 text-pink-400 border border-pink-500/30">${p.score}% Viral</span>
+          </td>
+          <td class="py-3 text-slate-300">${p.framing}</td>
+          <td class="py-3">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${p.badgeColor}">${p.status}</span>
+          </td>
+          <td class="py-3 text-right">
+            <button onclick="navigateTo('editor')" class="px-2.5 py-1 rounded-lg bg-indigo-600/80 hover:bg-indigo-600 text-white font-medium text-[11px] transition">
+              Open Editor
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+    renderDashboardTable();
+
+    // -------------------------------------------------------------------------
+    // FAQ Accordion
+    // -------------------------------------------------------------------------
+    const faqs = [
+      {
+        q: "How does ClipForge AI combine Clucap and ScaleReach capabilities?",
+        a: "ClipForge AI merges Clucap’s animated karaoke subtitle studio and custom typography presets with ScaleReach’s multi-platform AI highlight detection, explainable 0–100 viral scoring, Hindi/English workflows, and persistent YouTube Shorts scheduling into one unified platform."
+      },
+      {
+        q: "Does the video player support Hindi and Hinglish speech?",
+        a: "Yes! ClipForge AI features first-class Hindi and Hinglish support. Our speech engine transcribes spoken Hindi accurately, generates Devanagari script subtitles, preserves code-mixed Hinglish phrases, and offers Indian creator templates."
+      },
+      {
+        q: "Does scheduled publishing work if I turn off my computer?",
+        a: "Yes. Our backend uses a persistent database-backed task scheduler. Once deployed, scheduled posts to YouTube Shorts execute automatically without requiring your browser tab to stay open."
+      },
+      {
+        q: "Can autonomous AI agents interact with ClipForge AI?",
+        a: "Yes. ClipForge AI implements Model Context Protocol (MCP) tool endpoints, allowing AI coding assistants and agent swarms to inspect projects, request clip boundaries, style captions, and trigger exports programmatically."
+      }
+    ];
+
+    function renderFaqs() {
+      const container = document.getElementById('faq-container');
+      if (!container) return;
+      container.innerHTML = faqs.map((f, i) => `
+        <div class="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
+          <button onclick="toggleFaq(${i})" class="w-full p-4 text-left font-semibold text-sm text-white flex justify-between items-center hover:bg-slate-850 transition">
+            <span>${f.q}</span>
+            <i data-lucide="chevron-down" id="faq-icon-${i}" class="w-4 h-4 text-slate-400 transition-transform"></i>
+          </button>
+          <div id="faq-ans-${i}" class="hidden px-4 pb-4 text-xs text-slate-400 leading-relaxed border-t border-slate-800/50 pt-2">
+            ${f.a}
+          </div>
+        </div>
+      `).join('');
+    }
+    renderFaqs();
+
+    function toggleFaq(index) {
+      const ans = document.getElementById(`faq-ans-${index}`);
+      const icon = document.getElementById(`faq-icon-${index}`);
+      if (ans.classList.contains('hidden')) {
+        ans.classList.remove('hidden');
+        icon.classList.add('rotate-180');
+      } else {
+        ans.classList.add('hidden');
+        icon.classList.remove('rotate-180');
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // ROI Calculator
+    // -------------------------------------------------------------------------
+    function updateRoi(hours) {
+      document.getElementById('roi-hours-label').innerText = `${hours} hours`;
+      const savedHours = (hours * 0.82).toFixed(1);
+      const savedCash = Math.round(hours * 70);
+      document.getElementById('roi-saved-hours').innerText = `${savedHours} hrs`;
+      document.getElementById('roi-saved-cash').innerText = `$${savedCash} / mo`;
+    }
+
+    // -------------------------------------------------------------------------
+    // Upload & YouTube Ingestion Studio Controller
+    // -------------------------------------------------------------------------
+    let currentUploadMode = 'file';
+
+    function setUploadSource(mode) {
+      currentUploadMode = mode;
+      const fileBtn = document.getElementById('upload-tab-file');
+      const urlBtn = document.getElementById('upload-tab-url');
+      const fileView = document.getElementById('upload-view-file');
+      const urlView = document.getElementById('upload-view-url');
+      const submitBtn = document.getElementById('btn-start-process');
+
+      if (mode === 'file') {
+        fileBtn.className = 'flex-1 py-2.5 px-3 text-xs font-bold rounded-xl bg-indigo-600 text-white shadow transition flex items-center justify-center gap-2';
+        urlBtn.className = 'flex-1 py-2.5 px-3 text-xs font-bold rounded-xl text-slate-400 hover:text-white transition flex items-center justify-center gap-2';
+        fileView.classList.remove('hidden');
+        urlView.classList.add('hidden');
+        submitBtn.innerHTML = '<i data-lucide="zap" class="w-4 h-4"></i><span>Start AI Highlight Processing (Local Video)</span>';
+      } else {
+        urlBtn.className = 'flex-1 py-2.5 px-3 text-xs font-bold rounded-xl bg-gradient-to-r from-red-600 to-pink-600 text-white shadow-md shadow-red-600/30 transition flex items-center justify-center gap-2';
+        fileBtn.className = 'flex-1 py-2.5 px-3 text-xs font-bold rounded-xl text-slate-400 hover:text-white transition flex items-center justify-center gap-2';
+        urlView.classList.remove('hidden');
+        fileView.classList.add('hidden');
+        submitBtn.innerHTML = '<i data-lucide="youtube" class="w-4 h-4"></i><span>Import YouTube Video & Start Repurposing</span>';
+      }
+      lucide.createIcons();
+    }
+
+    function triggerFileInput() {
+      document.getElementById('file-uploader').click();
+    }
+
+    function handleFileSelected(input) {
+      if (input.files && input.files[0]) {
+        document.getElementById('upload-file-title').innerText = `Selected: ${input.files[0].name} (${(input.files[0].size / 1024 / 1024).toFixed(1)} MB)`;
+      }
+    }
+
+    function handleUrlInput(val) {
+      const msg = document.getElementById('url-status-message');
+      if (!val || !val.trim()) {
+        msg.innerHTML = '<span class="text-slate-400">Supports YouTube, YouTube Shorts, Twitch VODs, Vimeo, and direct MP4 URLs.</span>';
+        return;
+      }
+      const trimmed = val.trim();
+      const isYouTube = trimmed.includes('youtube.com') || trimmed.includes('youtu.be');
+      const isTwitch = trimmed.includes('twitch.tv');
+      const isDirect = trimmed.endsWith('.mp4') || trimmed.endsWith('.mov') || trimmed.endsWith('.mkv');
+
+      if (isYouTube) {
+        msg.innerHTML = '<span class="text-emerald-400 font-semibold flex items-center gap-1.5"><i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Valid YouTube URL recognized. yt-dlp 1080p stream ready to ingest.</span>';
+      } else if (isTwitch || isDirect) {
+        msg.innerHTML = '<span class="text-emerald-400 font-semibold flex items-center gap-1.5"><i data-lucide="check-circle" class="w-3.5 h-3.5"></i> Valid Cloud Video Stream recognized. Ready to import.</span>';
+      } else if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+        msg.innerHTML = '<span class="text-indigo-400 font-semibold flex items-center gap-1.5"><i data-lucide="link" class="w-3.5 h-3.5"></i> URL detected. Ready to probe with yt-dlp engine.</span>';
+      } else {
+        msg.innerHTML = '<span class="text-amber-400 font-medium">Please enter a valid HTTP/HTTPS video URL.</span>';
+      }
+      lucide.createIcons();
+    }
+
+    async function pasteFromClipboard() {
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            document.getElementById('youtube-url-input').value = text;
+            handleUrlInput(text);
+            return;
+          }
+        }
+      } catch (e) {
+        console.warn('Clipboard read error, fallback to prompt', e);
+      }
+      const manual = prompt('Paste YouTube or Video URL here:');
+      if (manual) {
+        document.getElementById('youtube-url-input').value = manual;
+        handleUrlInput(manual);
+      }
+    }
+
+    function clearUrlInput() {
+      document.getElementById('youtube-url-input').value = '';
+      handleUrlInput('');
+    }
+
+    function fillSampleUrl(url, label) {
+      const input = document.getElementById('youtube-url-input');
+      input.value = url;
+      handleUrlInput(url);
+    }
+
+    function handleCookieFile(input) {
+      if (input.files && input.files[0]) {
+        const file = input.files[0];
+        const badge = document.getElementById('cookie-status-badge');
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> ${file.name} Active (${(file.size / 1024).toFixed(1)} KB) &bull; Auto Bypass`;
+        badge.className = 'inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 border border-emerald-500/30';
+        alert(`YouTube Cookies Updated! "${file.name}" loaded successfully.`);
+      }
+    }
+
+    function startUploadSimulation() {
+      const box = document.getElementById('processing-progress-box');
+      const bar = document.getElementById('proc-bar');
+      const label = document.getElementById('proc-label');
+      const percent = document.getElementById('proc-percent');
+
+      if (currentUploadMode === 'url') {
+        let urlVal = document.getElementById('youtube-url-input').value.trim();
+        if (!urlVal) {
+          // Provide default sample URL if empty
+          urlVal = 'https://www.youtube.com/watch?v=k1BneeJTDcU';
+          document.getElementById('youtube-url-input').value = urlVal;
+          handleUrlInput(urlVal);
+        }
+      }
+
+      box.classList.remove('hidden');
+
+      let p = 0;
+      const interval = setInterval(() => {
+        p += 12;
+        if (p <= 25) {
+          label.innerText = currentUploadMode === 'url' 
+            ? 'yt-dlp: Connecting with anti-bot cookies & fetching 1080p stream...' 
+            : 'Extracting stereo AAC audio stream with FFmpeg...';
+        } else if (p <= 55) {
+          label.innerText = 'Running faster-whisper speech recognition (Devanagari/English)...';
+        } else if (p <= 80) {
+          label.innerText = 'ScaleReach: Ranking candidate viral hooks (0–100 scores)...';
+        } else {
+          label.innerText = 'Composing 9:16 vertical shorts with animated subtitles...';
+        }
+        bar.style.width = `${Math.min(100, p)}%`;
+        percent.innerText = `${Math.min(100, p)}%`;
+
+        if (p >= 100) {
+          clearInterval(interval);
+          setTimeout(() => {
+            alert(currentUploadMode === 'url'
+              ? 'YouTube Video Ingested Successfully! 4 candidate viral shorts detected. Opening Studio...'
+              : 'Video Repurposed Successfully! 4 candidate viral shorts detected. Opening Studio...');
+            navigateTo('editor');
+          }, 350);
+        }
+      }, 300);
+    }
+
+    // -------------------------------------------------------------------------
+    // Studio Video Player & Subtitle Sync Logic
+    // -------------------------------------------------------------------------
+    let isPlaying = false;
+    let isMuted = false;
+    let currentTime = 0;
+    const clipDuration = 30.21;
+    let playbackInterval = null;
+    let framingMode = 'blur_fill';
+
+    const speechSegments = [
+      { start: 0.00, end: 1.40, text: "It's fun, right?", words: ["It's", "fun,", "right?"] },
+      { start: 9.90, end: 11.30, text: "20।", words: ["20।"] },
+      { start: 11.26, end: 13.54, text: "20।", words: ["20।"] },
+      { start: 13.54, end: 15.58, text: "20।", words: ["20।"] },
+      { start: 15.58, end: 16.98, text: "20।", words: ["20।"] },
+      { start: 15.84, end: 19.49, text: "20।", words: ["20।"] },
+      { start: 19.49, end: 20.89, text: "20।", words: ["20।"] },
+      { start: 20.15, end: 22.81, text: "20।", words: ["20।"] },
+      { start: 22.81, end: 27.87, text: "20।", words: ["20।"] },
+      { start: 27.87, end: 30.21, text: "20।", words: ["20।"] }
+    ];
+
+    function renderTranscriptList() {
+      const container = document.getElementById('segments-list');
+      if (!container) return;
+      container.innerHTML = speechSegments.map((s, idx) => `
+        <div class="flex items-center justify-between p-2 rounded-lg bg-slate-950 border border-slate-800 hover:border-slate-700 transition">
+          <div class="flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-slate-800 text-[10px] text-slate-400 flex items-center justify-center font-bold">#${idx+1}</span>
+            <span class="text-white font-medium">${s.text}</span>
+          </div>
+          <span class="text-[11px] text-indigo-400 font-mono">${s.start.toFixed(2)}s &rarr; ${s.end.toFixed(2)}s</span>
+        </div>
+      `).join('');
+    }
+    renderTranscriptList();
+
+    function togglePlayback() {
+      isPlaying = !isPlaying;
+      updatePlayIcons();
+      if (isPlaying) {
+        playbackInterval = setInterval(stepPlayback, 100);
+      } else {
+        clearInterval(playbackInterval);
+      }
+    }
+
+    function updatePlayIcons() {
+      const playIcon = document.getElementById('play-icon');
+      const ctrlPlayIcon = document.getElementById('ctrl-play-icon');
+      if (isPlaying) {
+        playIcon.setAttribute('data-lucide', 'pause');
+        ctrlPlayIcon.setAttribute('data-lucide', 'pause');
+      } else {
+        playIcon.setAttribute('data-lucide', 'play');
+        ctrlPlayIcon.setAttribute('data-lucide', 'play');
+      }
+      lucide.createIcons();
+    }
+
+    function stepPlayback() {
+      currentTime += 0.1;
+      if (currentTime > clipDuration) {
+        currentTime = 0;
+      }
+      updateUIForTime(currentTime);
+    }
+
+    function seekVideo(val) {
+      currentTime = parseFloat(val);
+      updateUIForTime(currentTime);
+    }
+
+    function updateUIForTime(time) {
+      document.getElementById('timeline-scrubber').value = time;
+      const mins = Math.floor(time / 60);
+      const secs = (time % 60).toFixed(2);
+      document.getElementById('timecode-display').innerText = 
+        `00:${time < 10 ? '0' : ''}${secs} / 00:30.21`;
+
+      const waveBars = document.querySelectorAll('.wave-bar');
+      if (isPlaying && !isMuted) {
+        waveBars.forEach(b => {
+          b.style.height = `${Math.floor(Math.random() * 12) + 4}px`;
+        });
+      } else {
+        waveBars.forEach(b => { b.style.height = '4px'; });
+      }
+
+      syncCaptions(time);
+    }
+
+    function syncCaptions(time) {
+      const activeSeg = speechSegments.find(s => time >= s.start && time <= (s.end + 1.2));
+      const bubble = document.getElementById('caption-bubble');
+      
+      if (activeSeg) {
+        bubble.style.opacity = '1';
+        bubble.innerHTML = activeSeg.words.map((w, i) => {
+          const isHighlighted = (Math.floor(time * 3) % activeSeg.words.length) === i;
+          return `<span class="${isHighlighted ? 'text-yellow-400 scale-110 drop-shadow-md animate-bounce-sub' : 'text-white'} transition-all">${w}</span>`;
+        }).join(' ');
+      } else {
+        bubble.style.opacity = '0.35';
+      }
+    }
+
+    function toggleSound() {
+      isMuted = !isMuted;
+      const icon = document.getElementById('sound-icon');
+      const label = document.getElementById('audio-status-label');
+      if (isMuted) {
+        icon.setAttribute('data-lucide', 'volume-x');
+        icon.classList.remove('text-pink-400');
+        icon.classList.add('text-slate-500');
+        label.innerText = 'AUDIO MUTED';
+        label.classList.replace('text-emerald-400', 'text-slate-500');
+      } else {
+        icon.setAttribute('data-lucide', 'volume-2');
+        icon.classList.add('text-pink-400');
+        icon.classList.remove('text-slate-500');
+        label.innerText = 'SOUND NORMALIZED';
+        label.classList.replace('text-slate-500', 'text-emerald-400');
+      }
+      lucide.createIcons();
+    }
+
+    function setFramingMode(mode) {
+      framingMode = mode;
+      const blurBackdrop = document.getElementById('blur-backdrop');
+      const videoContent = document.getElementById('video-content');
+      const faceBox = document.getElementById('face-box');
+
+      ['blur', 'crop', 'split'].forEach(m => {
+        const btn = document.getElementById(`mode-${m}`);
+        if (mode === (m === 'blur' ? 'blur_fill' : (m === 'crop' ? 'center_crop' : 'split_screen'))) {
+          btn.className = 'flex-1 py-1.5 px-2 rounded-lg font-semibold transition bg-indigo-600 text-white shadow';
+        } else {
+          btn.className = 'flex-1 py-1.5 px-2 rounded-lg font-semibold transition text-slate-400 hover:text-white';
+        }
+      });
+
+      if (mode === 'blur_fill') {
+        blurBackdrop.style.display = 'block';
+        videoContent.className = 'w-full h-auto aspect-video bg-cover bg-center shadow-2xl relative overflow-hidden rounded-lg border border-slate-700/50';
+        faceBox.classList.add('hidden');
+      } else if (mode === 'center_crop') {
+        blurBackdrop.style.display = 'none';
+        videoContent.className = 'w-full h-full bg-cover bg-center shadow-2xl relative overflow-hidden rounded-none';
+        faceBox.classList.remove('hidden');
+      } else if (mode === 'split_screen') {
+        blurBackdrop.style.display = 'block';
+        videoContent.className = 'w-full h-1/2 aspect-video bg-cover bg-center shadow-2xl relative overflow-hidden rounded-lg border border-slate-700/50';
+        faceBox.classList.add('hidden');
+      }
+    }
+
+    function switchTab(tab) {
+      ['captions', 'timeline', 'export'].forEach(t => {
+        const el = document.getElementById(`tab-${t}`);
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (t === tab) {
+          el.classList.remove('hidden');
+          btn.className = 'px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/30 flex items-center gap-2 transition';
+        } else {
+          el.classList.add('hidden');
+          btn.className = 'px-4 py-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-white hover:bg-slate-900 border border-transparent transition flex items-center gap-2';
+        }
+      });
+      lucide.createIcons();
+    }
+
+    function applyPreset(preset) {
+      const bubble = document.getElementById('caption-bubble');
+      if (preset === 'hormozi') {
+        bubble.style.fontFamily = '"Montserrat", sans-serif';
+        changeFontSize(46);
+        updateColorValues('#FFFFFF', '#FFFF00', '#000000');
+        bubble.className = 'caption-sticker font-extrabold tracking-tight flex flex-wrap justify-center gap-1.5';
+      } else if (preset === 'desi_creator') {
+        bubble.style.fontFamily = '"Baloo 2", sans-serif';
+        changeFontSize(40);
+        updateColorValues('#FFFFFF', '#FDE047', '#000000');
+        bubble.className = 'caption-sticker caption-box font-baloo font-extrabold tracking-wide flex flex-wrap justify-center gap-1.5';
+      } else if (preset === 'mrbeast') {
+        bubble.style.fontFamily = '"Poppins", sans-serif';
+        changeFontSize(44);
+        updateColorValues('#FFFFFF', '#38BDF8', '#0F172A');
+        bubble.className = 'caption-sticker font-poppins font-black uppercase flex flex-wrap justify-center gap-1.5';
+      } else if (preset === 'ali_abdaal') {
+        bubble.style.fontFamily = '"Playfair Display", serif';
+        changeFontSize(34);
+        updateColorValues('#FFFFFF', '#E2E8F0', '#0F172A');
+        bubble.className = 'caption-sticker font-playfair font-bold flex flex-wrap justify-center gap-1.5';
+      } else if (preset === 'submagic') {
+        bubble.style.fontFamily = '"Baloo 2", sans-serif';
+        changeFontSize(42);
+        updateColorValues('#FFFFFF', '#F43F5E', '#000000');
+        bubble.className = 'caption-sticker font-baloo font-extrabold flex flex-wrap justify-center gap-1.5';
+      }
+    }
+
+    function changeFontSize(size) {
+      document.getElementById('val-font-size').innerText = `${size}px`;
+      document.getElementById('slider-font-size').value = size;
+      const previewPx = Math.max(16, Math.min(56, Math.round(size * 0.75)));
+      document.getElementById('caption-bubble').style.fontSize = `${previewPx}px`;
+    }
+
+    function updateColors() {
+      const primary = document.getElementById('picker-primary').value;
+      const highlight = document.getElementById('picker-highlight').value;
+      const outline = document.getElementById('picker-outline').value;
+      updateColorValues(primary, highlight, outline);
+    }
+
+    function updateColorValues(primary, highlight, outline) {
+      document.getElementById('picker-primary').value = primary;
+      document.getElementById('label-primary').innerText = primary;
+      document.getElementById('picker-highlight').value = highlight;
+      document.getElementById('label-highlight').innerText = highlight;
+      document.getElementById('picker-outline').value = outline;
+      document.getElementById('label-outline').innerText = outline;
+    }
+
+    function updateFontStyle() {
+      const font = document.getElementById('sel-font-family').value;
+      document.getElementById('caption-bubble').style.fontFamily = `"${font}", sans-serif`;
+    }
+
+    function updateBoundaries(type, val) {
+      if (type === 'start') {
+        document.getElementById('bound-start-val').innerText = `${parseFloat(val).toFixed(2)}s`;
+        document.getElementById('label-start-time').innerText = `${parseFloat(val).toFixed(2)}s`;
+      } else {
+        document.getElementById('bound-end-val').innerText = `${parseFloat(val).toFixed(2)}s`;
+        document.getElementById('label-end-time').innerText = `${parseFloat(val).toFixed(2)}s`;
+      }
+      const start = parseFloat(document.getElementById('slider-start-bound').value);
+      const end = parseFloat(document.getElementById('slider-end-bound').value);
+      const dur = Math.max(1.0, end - start).toFixed(2);
+      document.getElementById('label-clip-duration').innerText = `${dur}s`;
+    }
+
+    function triggerResync() {
+      const icon = document.getElementById('resync-icon');
+      icon.classList.add('animate-spin');
+      setTimeout(() => {
+        icon.classList.remove('animate-spin');
+        alert("Subtitles successfully resynchronized across the entire video boundaries (1974.20s - 2004.41s) with persistence enabled!");
+      }, 700);
+    }
+
+    function toggleTopBanner() {
+      const banner = document.getElementById('top-hook-banner');
+      banner.classList.toggle('hidden');
+    }
+
+    function simulateDownload(format) {
+      if (format === 'mp4') {
+        alert("Downloading rendered 9:16 vertical short (1080x1920) with embedded ASS subtitles and normalized stereo audio!");
+      } else {
+        alert(`Generating and downloading full clip subtitles in .${format.toUpperCase()} format.`);
+      }
+    }
+  </script>
+</body>
+</html>

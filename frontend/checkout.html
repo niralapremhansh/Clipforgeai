@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KHBD Footwear | Checkout</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="main-header">
+    <a class="brand-logo" href="index.html">StepLux</a>
+    <nav class="header-actions">
+      <a href="index.html">Home</a>
+      <a href="products.html">Products</a>
+      <a href="cart.html">Cart <span id="cart-count">0</span></a>
+    </nav>
+  </header>
+
+  <!-- Checkout section -->
+  <main class="cart-layout">
+    <form id="checkout-form" class="auth-card">
+      <h1>Delivery Address</h1>
+      <input id="fullName" placeholder="Full name" required>
+      <input id="phone" placeholder="Phone number" required>
+      <input id="street" placeholder="Street address" required>
+      <input id="city" placeholder="City" required>
+      <input id="state" placeholder="State" required>
+      <input id="pinCode" placeholder="PIN code" required>
+      <select id="paymentMethod">
+        <option>Cash on Delivery</option>
+        <option>Online Payment Demo</option>
+      </select>
+      <button type="submit">Place Order</button>
+      <p id="message"></p>
+    </form>
+
+    <aside class="summary-box">
+      <h2>Order Summary</h2>
+      <div id="checkout-items"></div>
+      <p>Total: ₹<span id="checkout-total">0</span></p>
+    </aside>
+  </main>
+
+  <script src="js/script.js"></script>
+</body>
+</html>

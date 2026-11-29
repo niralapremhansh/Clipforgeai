@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KHBD Footwear | Admin</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="main-header">
+    <a class="brand-logo" href="index.html">StepLux</a>
+    <nav class="header-actions">
+      <a href="index.html">Home</a>
+      <a href="products.html">Products</a>
+    </nav>
+  </header>
+
+  <!-- Admin panel section -->
+  <main class="admin-layout">
+    <section class="summary-box">
+      <h1>Admin Dashboard</h1>
+      <div id="admin-stats" class="stats-grid"></div>
+    </section>
+
+    <section class="summary-box">
+      <h2>Add Product</h2>
+      <form id="product-form" class="stack-form">
+        <input id="product-name" placeholder="Product name" required>
+        <input id="product-brand" placeholder="Brand" required>
+        <input id="product-category" placeholder="Category: Men, Women, Boys, Girls, Kids, Clothes" required>
+        <input id="product-price" type="number" placeholder="Price" required>
+        <input id="product-stock" type="number" placeholder="Stock" required>
+        <textarea id="product-description" placeholder="Description" required></textarea>
+        <input id="product-image" placeholder="Image URL" required>
+        <button type="submit">Add Product</button>
+      </form>
+      <p id="message"></p>
+    </section>
+
+    <section class="summary-box">
+      <h2>Orders</h2>
+      <div id="admin-orders"></div>
+    </section>
+  </main>
+
+  <script src="js/script.js"></script>
+</body>
+</html>
