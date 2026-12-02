@@ -2,5 +2,9 @@ node_modules
 dist
 coverage
 data
+storage
+__pycache__
+.pytest_cache
+*.db*
 .env
 *.log

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+data/
+storage/
+__pycache__/
+.pytest_cache/
+*.db*
+*.mp4
+*.wav
+.env
+*.log
