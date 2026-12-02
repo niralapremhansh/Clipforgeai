@@ -16,12 +16,13 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 WORKSPACE_ROOT = BASE_DIR.parent
-STORAGE_DIR = BASE_DIR / "storage"
+_VOLUME_MOUNT = os.getenv("RAILWAY_VOLUME_MOUNT_PATH", "").strip()
+DATA_DIR = Path(_VOLUME_MOUNT) if _VOLUME_MOUNT else (BASE_DIR / "data")
+STORAGE_DIR = Path(os.getenv("STORAGE_DIR", str(DATA_DIR / "storage" if _VOLUME_MOUNT else BASE_DIR / "storage")))
 UPLOAD_DIR = STORAGE_DIR / "uploads"
 CLIPS_DIR = STORAGE_DIR / "clips"
 THUMBNAILS_DIR = STORAGE_DIR / "thumbnails"
 FONTS_DIR = STORAGE_DIR / "fonts"
-DATA_DIR = BASE_DIR / "data"
 
 for directory in [STORAGE_DIR, UPLOAD_DIR, CLIPS_DIR, THUMBNAILS_DIR, FONTS_DIR, DATA_DIR]:
     directory.mkdir(parents=True, exist_ok=True)

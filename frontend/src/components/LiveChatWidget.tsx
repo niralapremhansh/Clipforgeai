@@ -109,11 +109,12 @@ export default function LiveChatWidget() {
 
     try {
       const resp = await api.post('/chat/message', { message: text });
+      const replyText = resp.data?.reply || resp.data?.text || "No response received from AI Assistant.";
       const aiMsg: ChatMessage = {
-        id: resp.data.id || `ai-${Date.now()}`,
+        id: resp.data?.id || `ai-${Date.now()}`,
         sender: 'ai',
-        text: resp.data.reply,
-        suggestions: resp.data.suggestions || [],
+        text: replyText,
+        suggestions: resp.data?.suggestions || [],
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
       setMessages((prev) => [...prev, aiMsg]);
@@ -147,8 +148,9 @@ export default function LiveChatWidget() {
   };
 
   // Helper to format bot text (bold markdown and bullet points)
-  const renderFormattedText = (content: string) => {
-    return content.split('\n').map((line, lineIdx) => {
+  const renderFormattedText = (content?: string) => {
+    const safeContent = typeof content === 'string' ? content : '';
+    return safeContent.split('\n').map((line, lineIdx) => {
       // Split on bold markdown **bold**
       const parts = line.split(/(\*\*.*?\*\*)/g);
       return (

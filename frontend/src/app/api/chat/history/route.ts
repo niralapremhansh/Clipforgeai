@@ -1,14 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { proxyToBackend } from "../../../../lib/backendProxy";
 
-export async function GET() {
-  return NextResponse.json({
-    messages: [
-      {
-        id: "welcome-1",
-        sender: "bot",
-        text: "Hello! I am your ClipForge AI Assistant. How can I help you produce viral video clips today?",
-        timestamp: new Date().toISOString(),
-      },
-    ],
-  });
+export async function GET(req: NextRequest) {
+  const proxied = await proxyToBackend(req, "/api/chat/history", 15000);
+  if (proxied) return proxied;
+  return NextResponse.json({ starters: [], history: [] }, { status: 200 });
 }
