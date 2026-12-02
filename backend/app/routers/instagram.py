@@ -32,7 +32,7 @@ logger = logging.getLogger("clipforge.instagram_oauth")
 
 router = APIRouter(prefix="/instagram", tags=["Instagram OAuth"])
 
-FRONTEND_SOCIAL_URL = "http://localhost:3000/dashboard/social"
+FRONTEND_SOCIAL_URL = f"{settings.FRONTEND_URL.rstrip('/')}/dashboard/social"
 
 
 def _is_meta_configured() -> tuple[bool, Optional[str]]:
