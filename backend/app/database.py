@@ -566,6 +566,51 @@ def init_db():
     except Exception as e:
         logger.warning(f"Plan/Settings seeding warning: {e}")
 
+    # Optional environment-driven bootstrap accounts (no hardcoded credentials)
+    try:
+        import os as _os, hashlib as _hashlib, uuid as _uuid
+        cur = conn.cursor()
+        bootstrap_specs = [
+            (
+                _os.getenv("BOOTSTRAP_ADMIN_EMAIL", "").strip().lower(),
+                _os.getenv("BOOTSTRAP_ADMIN_PASSWORD", ""),
+                "System Admin",
+                "admin",
+                10240,
+                600,
+            ),
+            (
+                _os.getenv("BOOTSTRAP_CREATOR_EMAIL", "").strip().lower(),
+                _os.getenv("BOOTSTRAP_CREATOR_PASSWORD", ""),
+                "Verified Creator",
+                "creator",
+                2048,
+                120,
+            ),
+        ]
+        for b_email, b_pass, b_name, b_role, b_stor, b_mins in bootstrap_specs:
+            if b_email and b_pass and not cur.execute("SELECT id FROM users WHERE email = ?", (b_email,)).fetchone():
+                salt = _os.urandom(16)
+                derived = _hashlib.pbkdf2_hmac("sha256", b_pass.encode("utf-8"), salt, 20_000)
+                hashed_pw = f"{salt.hex()}:{derived.hex()}"
+                uid = str(_uuid.uuid4())
+                cur.execute(
+                    """
+                    INSERT INTO users (id, email, hashed_password, full_name, role, language_pref, storage_limit_mb, minutes_limit)
+                    VALUES (?, ?, ?, ?, ?, 'en', ?, ?);
+                    """,
+                    (uid, b_email, hashed_pw, b_name, b_role, b_stor, b_mins),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO brand_kits (id, user_id, brand_name, primary_color, secondary_color, font_family)
+                    VALUES (?, ?, ?, '#6366F1', '#EC4899', 'Inter');
+                    """,
+                    (str(_uuid.uuid4()), uid, f"{b_name}'s Brand"),
+                )
+    except Exception as e:
+        logger.warning(f"Bootstrap account provisioning warning: {e}")
+
     conn.commit()
 
 def row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
