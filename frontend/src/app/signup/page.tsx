@@ -3,8 +3,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useAuth } from "../../context/AuthContext";
+import BrandLogo from "../../components/BrandLogo";
 import {
-  Sparkles,
   ArrowRight,
   Lock,
   Mail,
@@ -206,13 +206,8 @@ export default function SignupPage() {
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 text-slate-100">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <Link href="/" className="inline-flex items-center gap-2 group mb-6">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-pink-500 text-white shadow-lg shadow-indigo-500/25">
-            <Sparkles className="h-6 w-6" />
-          </div>
-          <span className="text-2xl font-extrabold tracking-tight text-white">
-            ClipForge <span className="text-indigo-400">AI</span>
-          </span>
+        <Link href="/" className="inline-flex items-center group mb-6">
+          <BrandLogo size="lg" />
         </Link>
         <h2 className="text-2xl font-bold tracking-tight text-white">
           Create your verified creator account

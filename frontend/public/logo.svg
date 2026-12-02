@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="cfBg" x1="4" y1="4" x2="60" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#4F46E5" />
+      <stop offset="55%" stop-color="#EC4899" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+    <linearGradient id="cfCut" x1="20" y1="16" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#E0E7FF" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="#0F172A" />
+  <rect x="3" y="3" width="58" height="58" rx="15" stroke="url(#cfBg)" stroke-width="2.5" />
+  <rect x="10" y="10" width="44" height="44" rx="11" fill="url(#cfBg)" fill-opacity="0.18" />
+  <!-- Vertical 9:16 frame + dynamic play/cut prism -->
+  <path d="M23 18.5C23 17.1193 24.4772 16.2414 25.6897 16.9028L46.1897 28.0846C47.4526 28.7735 47.4526 30.5877 46.1897 31.2766L25.6897 42.4584C24.4772 43.1198 23 42.2419 23 40.8612V18.5Z" fill="url(#cfCut)" />
+  <path d="M18 22L28 32L18 42" stroke="url(#cfBg)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="46" cy="18" r="3.5" fill="#FBBF24" />
+</svg>

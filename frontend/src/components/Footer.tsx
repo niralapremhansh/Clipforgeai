@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Sparkles, Heart } from "lucide-react";
+import { Heart } from "lucide-react";
+import BrandLogo from "./BrandLogo";
 
 export default function Footer() {
   return (
@@ -8,13 +9,8 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
           {/* Brand Info */}
           <div className="md:col-span-1 space-y-4">
-            <Link href="/" className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600 text-white">
-                <Sparkles className="h-4 w-4" />
-              </div>
-              <span className="text-lg font-bold text-white">
-                ClipForge <span className="text-indigo-400">AI</span>
-              </span>
+            <Link href="/" className="inline-flex items-center">
+              <BrandLogo size="sm" />
             </Link>
             <p className="text-sm text-slate-400 leading-relaxed">
               Affordable, privacy-first AI video repurposing platform inspired by ScaleReach.ai. Transform long videos into viral Shorts, Reels & TikToks in seconds.

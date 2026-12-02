@@ -4,8 +4,9 @@ import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "../../context/AuthContext";
-import { Sparkles, ArrowRight, Lock, Mail, AlertCircle, X, KeyRound, CheckCircle2 } from "lucide-react";
+import { ArrowRight, Lock, Mail, AlertCircle, X, KeyRound, CheckCircle2 } from "lucide-react";
 import api from "../../lib/api";
+import BrandLogo from "../../components/BrandLogo";
 
 function LoginForm() {
   const { login, googleLogin } = useAuth();
@@ -211,13 +212,8 @@ function LoginForm() {
   return (
     <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 text-slate-100">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <Link href="/" className="inline-flex items-center gap-2 group mb-6">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-pink-500 text-white shadow-lg shadow-indigo-500/25">
-            <Sparkles className="h-6 w-6" />
-          </div>
-          <span className="text-2xl font-extrabold tracking-tight text-white">
-            ClipForge <span className="text-indigo-400">AI</span>
-          </span>
+        <Link href="/" className="inline-flex items-center group mb-6">
+          <BrandLogo size="lg" />
         </Link>
         <h2 className="text-2xl font-bold tracking-tight text-white">
           Sign in to your account

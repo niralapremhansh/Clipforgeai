@@ -7,6 +7,7 @@ import { useAuth } from "../context/AuthContext";
 import api from "../lib/api";
 import { ADMIN_PANEL_PATH } from "../lib/adminRoute";
 import LiveChatWidget from "./LiveChatWidget";
+import BrandLogo from "./BrandLogo";
 import {
   Sparkles,
   LayoutDashboard,
@@ -139,13 +140,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         {/* Brand Header */}
         <div className="flex h-16 items-center justify-between border-b border-slate-800 px-6">
-          <Link href={isAdminSite ? ADMIN_PANEL_PATH : "/dashboard"} className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-pink-500 text-white shadow-md shadow-indigo-500/20">
-              <Sparkles className="h-5 w-5" />
-            </div>
-            <span className="text-lg font-bold text-white tracking-tight">
-              ClipForge <span className="text-indigo-400">AI</span>
-            </span>
+          <Link href={isAdminSite ? ADMIN_PANEL_PATH : "/dashboard"} className="flex items-center">
+            <BrandLogo size="md" />
           </Link>
           <button
             onClick={() => setSidebarOpen(false)}
