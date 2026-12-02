@@ -115,50 +115,8 @@ export function persistData(): void {
   }
 }
 
-/**
- * Seed initial default accounts if not already present.
- */
-function seedDefaultAccounts(): void {
-  if (process.env.NODE_ENV === "production" || process.env.ENABLE_DEMO_SEED !== "true") {
-    return;
-  }
-
-  const adminPass = process.env.DEV_DEMO_ADMIN_PASSWORD;
-  if (adminPass && !usersMap.has("admin@clipforge.ai")) {
-    usersMap.set("admin@clipforge.ai", {
-      id: "admin-master-id-2026",
-      email: "admin@clipforge.ai",
-      password: adminPass,
-      full_name: "ClipForge Administrator",
-      role: "admin",
-      language_pref: "en",
-      storage_limit_mb: 10240,
-      minutes_limit: 600,
-      created_at: new Date().toISOString(),
-    });
-  }
-
-  const creatorPass = process.env.DEV_DEMO_CREATOR_PASSWORD;
-  if (creatorPass && !usersMap.has("creator@clipforge.ai")) {
-    usersMap.set("creator@clipforge.ai", {
-      id: "creator-default-id-2026",
-      email: "creator@clipforge.ai",
-      password: creatorPass,
-      full_name: "ClipForge Creator",
-      role: "creator",
-      language_pref: "en",
-      storage_limit_mb: 2048,
-      minutes_limit: 120,
-      created_at: new Date().toISOString(),
-    });
-  }
-
-  persistData();
-}
-
 // Initialize on module load
 loadPersistedData();
-seedDefaultAccounts();
 
 /**
  * Attempts direct TLS SMTP dispatch to smtp.gmail.com:465

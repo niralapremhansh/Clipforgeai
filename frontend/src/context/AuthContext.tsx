@@ -20,7 +20,6 @@ interface AuthContextType {
   token: string | null;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<void>;
-  demoLogin: () => Promise<void>;
   googleLogin: (
     emailOrCredential: string | { email?: string; name?: string; credential?: string; access_token?: string },
     name?: string
@@ -169,18 +168,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return await postAuth("/auth/verify-otp", { email, otp_code: otpCode });
   };
 
-  const demoLogin = async () => {
-    const data = await postAuth("/auth/demo-login", {});
-    const { access_token, user: userData } = data;
-    setToken(access_token);
-    setUser(userData);
-    localStorage.setItem("clipforge_token", access_token);
-    localStorage.setItem("clipforge_user", JSON.stringify(userData));
-    localStorage.setItem("clipforge_last_email", userData.email);
-    document.cookie = `clipforge_token=${access_token}; path=/; SameSite=Lax`;
-    router.push("/dashboard");
-  };
-
   const register = async (
     email: string,
     password: string,
@@ -242,7 +229,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       googleLogin,
       sendOtp,
       verifyOtp,
-      demoLogin,
       register,
       logout,
       refreshUser

@@ -566,48 +566,6 @@ def init_db():
     except Exception as e:
         logger.warning(f"Plan/Settings seeding warning: {e}")
 
-    # Seed default demo accounts ONLY in non-production environments when explicitly enabled
-    import os as _os
-    if (
-        _os.getenv("ENVIRONMENT", "development").lower() != "production"
-        and _os.getenv("ENABLE_DEMO_SEED", "true").lower() == "true"
-    ):
-        try:
-            cur = conn.cursor()
-            creator_exists = cur.execute("SELECT id FROM users WHERE email = 'creator@clipforge.ai'").fetchone()
-            if not creator_exists:
-                import hashlib
-                salt = _os.urandom(16)
-                dev_creator_pw = _os.getenv("DEV_DEMO_CREATOR_PASSWORD", "password123")
-                derived = hashlib.pbkdf2_hmac("sha256", dev_creator_pw.encode("utf-8"), salt, 20_000)
-                hashed_creator = f"{salt.hex()}:{derived.hex()}"
-                cur.execute("""
-                    INSERT OR IGNORE INTO users (id, email, hashed_password, full_name, role, language_pref, storage_limit_mb, minutes_limit)
-                    VALUES ('user-demo-creator-001', 'creator@clipforge.ai', ?, 'Demo Creator', 'creator', 'en', 2048, 120);
-                """, (hashed_creator,))
-                cur.execute("""
-                    INSERT OR IGNORE INTO brand_kits (id, user_id, brand_name, primary_color, secondary_color, font_family)
-                    VALUES ('brand-demo-creator-001', 'user-demo-creator-001', "Demo Creator's Brand", '#6366F1', '#EC4899', 'Inter');
-                """)
-
-            admin_exists = cur.execute("SELECT id FROM users WHERE email = 'admin@clipforge.ai'").fetchone()
-            if not admin_exists:
-                import hashlib
-                salt = _os.urandom(16)
-                dev_admin_pw = _os.getenv("DEV_DEMO_ADMIN_PASSWORD", "admin123")
-                derived = hashlib.pbkdf2_hmac("sha256", dev_admin_pw.encode("utf-8"), salt, 20_000)
-                hashed_admin = f"{salt.hex()}:{derived.hex()}"
-                cur.execute("""
-                    INSERT OR IGNORE INTO users (id, email, hashed_password, full_name, role, language_pref, storage_limit_mb, minutes_limit)
-                    VALUES ('user-demo-admin-001', 'admin@clipforge.ai', ?, 'System Admin', 'admin', 'en', 10240, 600);
-                """, (hashed_admin,))
-                cur.execute("""
-                    INSERT OR IGNORE INTO brand_kits (id, user_id, brand_name, primary_color, secondary_color, font_family)
-                    VALUES ('brand-demo-admin-001', 'user-demo-admin-001', 'ClipForge AI Admin', '#8B5CF6', '#3B82F6', 'Inter');
-                """)
-        except Exception as e:
-            logger.warning(f"Demo account seeding warning: {e}")
-
     conn.commit()
 
 def row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:

@@ -494,14 +494,6 @@ def google_login(req: GoogleLoginRequest):
             "user": user_dict
         }
 
-@router.post("/demo-login")
-def demo_login():
-    """Disabled: Demo login has been permanently removed in favor of real verified credentials."""
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="1-Click Instant Demo Login has been disabled. Please sign in with your verified email and password or Continue with Google."
-    )
-
 @router.get("/me")
 def get_current_profile(current_user: dict[str, Any] = Depends(get_current_user)):
     """Returns profile information for the authenticated user and updates heartbeat."""
