@@ -749,13 +749,6 @@ export default function ProjectWorkspacePage() {
                                 <span>{downloadingClipId === clip.id ? "Rendering..." : "Download"}</span>
                               </button>
                               <Link
-                                href={`/dashboard/edit-video?clipId=${clip.id}`}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-200 font-semibold hover:bg-slate-700 transition"
-                                title="Open in CapCut Full Suite Video Studio"
-                              >
-                                <span>Studio</span>
-                              </Link>
-                              <Link
                                 href={`/dashboard/editor/${clip.id}`}
                                 className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-gradient-to-r from-indigo-600 to-pink-600 text-white font-semibold shadow hover:from-indigo-500 hover:to-pink-500 transition"
                               >

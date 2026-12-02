@@ -24,7 +24,9 @@ import {
   Menu,
   X,
   Clock,
-  HardDrive
+  HardDrive,
+  Flame,
+  Crown
 } from "lucide-react";
 
 interface UsageStats {
@@ -35,6 +37,8 @@ interface UsageStats {
   minutes_limit: number;
   minutes_percentage: number;
   clips_exported: number;
+  is_unlimited?: boolean;
+  subscription_tier?: string;
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -51,19 +55,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   }, [isLoading, token, router]);
 
   useEffect(() => {
-    if (token) {
-      try {
-        const cached = sessionStorage.getItem("clipforge_usage_cache");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Date.now() - parsed.ts < 30000 && parsed.data) {
-            setUsage(parsed.data);
-            return;
-          }
-        }
-      } catch {}
+    if (!token) return;
+    let active = true;
+
+    const fetchUsage = () => {
       api.get("/auth/usage")
         .then((res) => {
+          if (!active) return;
           setUsage(res.data);
           try {
             sessionStorage.setItem("clipforge_usage_cache", JSON.stringify({ ts: Date.now(), data: res.data }));
@@ -74,8 +72,16 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             console.error("Could not fetch usage", e);
           }
         });
-    }
-  }, [token]);
+    };
+
+    fetchUsage();
+    const onUsageUpdated = () => fetchUsage();
+    window.addEventListener("clipforge:usage-updated", onUsageUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener("clipforge:usage-updated", onUsageUpdated);
+    };
+  }, [token, pathname]);
 
   if (isLoading || !user) {
     return (
@@ -101,11 +107,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         { name: "Overview", href: "/dashboard", icon: LayoutDashboard },
         { name: "Projects", href: "/dashboard/projects", icon: FileVideo },
         { name: "Clip Studio", href: "/dashboard/studio", icon: Film },
-        { name: "Edit Video", href: "/dashboard/edit-video", icon: Scissors },
         { name: "Upload Video", href: "/dashboard/upload", icon: UploadCloud },
         { name: "Batch Export", href: "/dashboard/batch", icon: Layers },
         { name: "Content Calendar", href: "/dashboard/calendar", icon: Calendar },
         { name: "Social Channels", href: "/dashboard/social", icon: Share2 },
+        { name: "Niches & Streams", href: "/dashboard/niches", icon: Flame },
         { name: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
         { name: "Brand Kit", href: "/dashboard/brand-kit", icon: Palette },
         ...(user.role === "admin"
@@ -183,25 +189,45 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <div className="m-4 rounded-xl border border-slate-800 bg-slate-950/60 p-3.5 space-y-2.5 text-xs text-slate-400">
             <div className="flex items-center justify-between font-semibold text-slate-300">
               <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5 text-indigo-400" /> Processing</span>
-              <span>{usage.minutes_processed} / {usage.minutes_limit} min</span>
+              <span>
+                {usage.minutes_processed} / {(usage as any).is_unlimited || usage.minutes_limit < 0 ? "Unlimited ∞" : `${usage.minutes_limit} min`}
+              </span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
               <div
                 className="h-full bg-indigo-500 rounded-full transition-all duration-300"
-                style={{ width: `${Math.min(100, usage.minutes_percentage)}%` }}
+                style={{
+                  width: `${(usage as any).is_unlimited || usage.minutes_limit < 0 ? 100 : Math.min(100, usage.minutes_percentage)}%`,
+                }}
               />
             </div>
 
             <div className="flex items-center justify-between font-semibold text-slate-300 pt-1">
               <span className="flex items-center gap-1.5"><HardDrive className="h-3.5 w-3.5 text-pink-400" /> Storage</span>
-              <span>{usage.storage_mb_used} / {usage.storage_limit_mb} MB</span>
+              <span>
+                {usage.storage_mb_used} / {(usage as any).is_unlimited || usage.storage_limit_mb < 0 ? "Unlimited ∞" : `${usage.storage_limit_mb} MB`}
+              </span>
             </div>
             <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
               <div
                 className="h-full bg-pink-500 rounded-full transition-all duration-300"
-                style={{ width: `${Math.min(100, usage.storage_percentage)}%` }}
+                style={{
+                  width: `${(usage as any).is_unlimited || usage.storage_limit_mb < 0 ? 100 : Math.min(100, usage.storage_percentage)}%`,
+                }}
               />
             </div>
+
+            {!usage.is_unlimited && usage.subscription_tier !== "agency" && (
+              <Link
+                href={`/pricing?plan=${usage.subscription_tier === "pro" ? "agency" : "pro"}&billing=monthly`}
+                className="mt-2 flex items-center justify-center gap-1.5 w-full rounded-lg bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 py-2 text-[11px] font-bold text-white shadow transition"
+              >
+                <Crown className="h-3.5 w-3.5" />
+                <span>
+                  {usage.subscription_tier === "pro" ? "Upgrade Agency (Monthly)" : "Upgrade to Pro (Monthly)"}
+                </span>
+              </Link>
+            )}
           </div>
         )}
 
@@ -232,12 +258,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             >
               <Menu className="h-5 w-5" />
             </button>
-            <h1 className="text-sm font-medium text-slate-400 hidden sm:block">
+            <span className="text-sm font-medium text-slate-400 hidden sm:block">
               Workspace &bull; <span className="text-white font-semibold">{user.full_name}&apos;s Studio</span>
-            </h1>
+            </span>
           </div>
 
           <div className="flex items-center gap-3">
+            {!isAdminSite && usage && !usage.is_unlimited && usage.subscription_tier !== "agency" && (
+              <Link
+                href={`/pricing?plan=${usage.subscription_tier === "pro" ? "agency" : "pro"}&billing=monthly`}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-300 transition"
+              >
+                <Crown className="h-3.5 w-3.5" />
+                <span>{usage.subscription_tier === "pro" ? "Upgrade Agency" : "Upgrade to Pro"}</span>
+              </Link>
+            )}
             <Link
               href="/dashboard/upload"
               className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-indigo-500 transition"

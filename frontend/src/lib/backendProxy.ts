@@ -42,12 +42,26 @@ export async function proxyToBackend(
   }
 
   try {
-    const res = await fetch(targetUrl, {
+    let res = await fetch(targetUrl, {
       method: req.method,
       headers,
       body,
+      redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
+
+    // Follow FastAPI trailing-slash 307/308 redirects server-side so 127.0.0.1:5000 never leaks to browser
+    if ((res.status === 307 || res.status === 308) && res.headers.get("location")) {
+      const loc = res.headers.get("location")!;
+      const resolvedUrl = loc.startsWith("http") ? loc : `${BACKEND_BASE}${loc.startsWith("/") ? "" : "/"}${loc}`;
+      res = await fetch(resolvedUrl, {
+        method: req.method,
+        headers,
+        body,
+        redirect: "manual",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    }
 
     const respHeaders = new Headers();
     const resContentType = res.headers.get("content-type");
@@ -61,8 +75,9 @@ export async function proxyToBackend(
     const contentLen = res.headers.get("content-length");
     if (contentLen) respHeaders.set("content-length", contentLen);
 
+    const safeBody = res.status === 204 || res.status === 304 ? null : res.body;
     // Stream response body directly without buffering large MP4/ZIP payloads in Node memory
-    return new NextResponse(res.body, {
+    return new NextResponse(safeBody, {
       status: res.status,
       headers: respHeaders,
     });

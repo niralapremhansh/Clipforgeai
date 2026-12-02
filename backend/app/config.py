@@ -68,6 +68,7 @@ class Settings(BaseModel):
     JWT_SECRET: str = os.getenv("JWT_SECRET", "clipforge-secure-dev-secret-key-32-chars-min-98124")
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7  # 7 days
+    FRONTEND_URL: str = os.getenv("FRONTEND_URL", "http://localhost:3000")
     
     # Database
     DATABASE_URL: str = os.getenv(
@@ -105,6 +106,12 @@ class Settings(BaseModel):
     STRIPE_PUBLISHABLE_KEY: str = os.getenv("STRIPE_PUBLISHABLE_KEY", "")
     STRIPE_WEBHOOK_SECRET: str = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 
+    # YouPI-PG Sovereign UPI Gateway (server-side only)
+    YOUPI_API_URL: str = os.getenv("YOUPI_API_URL", "")
+    YOUPI_MERCHANT_ID: str = os.getenv("YOUPI_MERCHANT_ID", "")
+    YOUPI_MERCHANT_API_KEY: str = os.getenv("YOUPI_MERCHANT_API_KEY", "")
+    YOUPI_WEBHOOK_SECRET: str = os.getenv("YOUPI_WEBHOOK_SECRET", "")
+
     # Stock Media & Meta Unified Login / Instagram Publishing
     PEXELS_API_KEY: str = os.getenv("PEXELS_API_KEY", "")
     META_APP_ID: str = os.getenv("META_APP_ID") or os.getenv("INSTAGRAM_APP_ID", "")
@@ -130,3 +137,13 @@ class Settings(BaseModel):
     FONTS_PATH: Path = FONTS_DIR
 
 settings = Settings()
+
+if (
+    settings.ENVIRONMENT.lower() == "production"
+    and (
+        not os.getenv("JWT_SECRET")
+        or settings.JWT_SECRET == "clipforge-secure-dev-secret-key-32-chars-min-98124"
+        or len(settings.JWT_SECRET) < 32
+    )
+):
+    raise RuntimeError("JWT_SECRET environment variable (>= 32 chars) must be set in production.")

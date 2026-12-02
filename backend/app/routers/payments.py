@@ -14,7 +14,8 @@ import uuid
 from typing import Any, Optional
 from fastapi import APIRouter, Depends, HTTPException, Header, Request, status
 from pydantic import BaseModel
-from app.auth import get_current_user
+import httpx
+from app.auth import get_current_admin, get_current_user
 from app.config import settings
 from app.database import get_db
 
@@ -126,21 +127,35 @@ def _apply_atomic_coupon(db, coupon_code: Optional[str], user_id: str, base_amou
         discounted = max(100, discounted - flat)
     return max(100, discounted)
 
+@router.get("/plans")
+def list_public_subscription_plans():
+    """Publicly returns active monthly subscription plans & quotas configured by Admin (no secrets)."""
+    from app.services.payment_config import get_active_plans
+    with get_db() as db:
+        return {"plans": get_active_plans(db)}
+
+
 @router.get("/config")
 def get_payment_config(current_user: dict[str, Any] = Depends(get_current_user)):
-    """Returns available payment gateways, active public keys, and plans."""
+    """Returns available payment gateways, active public keys, and plans (no secrets)."""
+    from app.services.payment_config import get_active_plans, get_payment_gateway_settings
+    with get_db() as db:
+        pg = get_payment_gateway_settings(db)
+        live_plans = get_active_plans(db)
     return {
+        "active_gateway": pg["active_gateway"],
+        "payments_enabled": pg["payments_enabled"],
         "razorpay": {
-            "enabled": bool(settings.RAZORPAY_KEY_ID),
-            "key_id": settings.RAZORPAY_KEY_ID or "rzp_test_clipforge_live_mock",
-            "test_mode": not bool(settings.RAZORPAY_KEY_ID)
+            "enabled": pg["razorpay_enabled"],
+            "key_id": pg["razorpay_key_id"] or "rzp_test_clipforge_live_mock",
+            "test_mode": not bool(pg["razorpay_key_id"])
         },
         "stripe": {
-            "enabled": bool(settings.STRIPE_PUBLISHABLE_KEY),
+            "enabled": pg["stripe_enabled"],
             "publishable_key": settings.STRIPE_PUBLISHABLE_KEY or "pk_test_clipforge_live_mock",
             "test_mode": not bool(settings.STRIPE_PUBLISHABLE_KEY)
         },
-        "plans": SUBSCRIPTION_PLANS
+        "plans": live_plans
     }
 
 @router.get("/subscription")
@@ -179,6 +194,12 @@ def create_razorpay_order(
     current_user: dict[str, Any] = Depends(get_current_user)
 ):
     """Creates a Razorpay payment order for subscription upgrade."""
+    from app.services.payment_config import get_payment_gateway_settings
+    with get_db() as db:
+        pg = get_payment_gateway_settings(db)
+    if not pg["razorpay_enabled"]:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Payment integration is currently stopped by administrator.")
+
     plan = SUBSCRIPTION_PLANS.get(req.plan_id.lower())
     if not plan:
         raise HTTPException(status_code=400, detail="Invalid subscription plan selected")
@@ -190,12 +211,15 @@ def create_razorpay_order(
     currency = "INR"
     receipt = f"rcpt_{current_user['id'][:8]}_{int(time.time())}"
 
+    rzp_key_id = pg.get("razorpay_key_id") or settings.RAZORPAY_KEY_ID
+    rzp_key_secret = pg.get("razorpay_key_secret") or settings.RAZORPAY_KEY_SECRET
+
     # If live Razorpay keys are configured, execute official API call
-    if settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET:
+    if rzp_key_id and rzp_key_secret:
         try:
             import urllib.request
             import base64
-            auth_str = f"{settings.RAZORPAY_KEY_ID}:{settings.RAZORPAY_KEY_SECRET}"
+            auth_str = f"{rzp_key_id}:{rzp_key_secret}"
             b64_auth = base64.b64encode(auth_str.encode()).decode()
             
             req_data = json.dumps({
@@ -224,7 +248,7 @@ def create_razorpay_order(
                     "order_id": res_body["id"],
                     "amount": amount_paise,
                     "currency": currency,
-                    "key_id": settings.RAZORPAY_KEY_ID,
+                    "key_id": rzp_key_id,
                     "plan": plan,
                     "test_mode": False
                 }
@@ -237,7 +261,7 @@ def create_razorpay_order(
         "order_id": simulated_order_id,
         "amount": amount_paise,
         "currency": currency,
-        "key_id": settings.RAZORPAY_KEY_ID or "rzp_test_clipforge_live_mock",
+        "key_id": rzp_key_id or "rzp_test_clipforge_live_mock",
         "plan": plan,
         "test_mode": True,
         "message": "Test mode active. Any payment ID will verify successfully."
@@ -253,8 +277,13 @@ def verify_razorpay_payment(
     if not plan:
         raise HTTPException(status_code=400, detail="Invalid plan")
 
+    from app.services.payment_config import get_payment_gateway_settings
+    with get_db() as _cfg_db:
+        _pg = get_payment_gateway_settings(_cfg_db)
+    rzp_secret = _pg.get("razorpay_key_secret") or settings.RAZORPAY_KEY_SECRET
+
     # Strictly require cryptographic HMAC-SHA256 verification (never allow unverified upgrades in production)
-    if not settings.RAZORPAY_KEY_SECRET:
+    if not rzp_secret:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Razorpay payment verification is not configured on this server."
@@ -263,7 +292,7 @@ def verify_razorpay_payment(
         raise HTTPException(status_code=400, detail="Simulated test orders cannot be verified in production")
 
     generated_sig = hmac.new(
-        settings.RAZORPAY_KEY_SECRET.encode(),
+        rzp_secret.encode(),
         f"{req.razorpay_order_id}|{req.razorpay_payment_id}".encode(),
         hashlib.sha256
     ).hexdigest()
@@ -312,6 +341,12 @@ def create_stripe_checkout_session(
     current_user: dict[str, Any] = Depends(get_current_user)
 ):
     """Creates a Stripe Checkout Session for USD international card payments."""
+    from app.services.payment_config import get_payment_gateway_settings
+    with get_db() as db:
+        pg = get_payment_gateway_settings(db)
+    if not pg["stripe_enabled"]:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Payment integration is currently stopped by administrator.")
+
     plan = SUBSCRIPTION_PLANS.get(req.plan_id.lower())
     if not plan:
         raise HTTPException(status_code=400, detail="Invalid subscription plan")
@@ -409,3 +444,361 @@ async def stripe_webhook(request: Request, stripe_signature: Optional[str] = Hea
                     (plan["storage_mb"], plan["minutes"], plan["id"], user_id),
                 )
     return {"received": True}
+
+
+# ==============================================================================
+# YOUPI-PG V2 SOVEREIGN UPI PAYMENT INTEGRATION (STRICT SERVER-SIDE VERIFICATION)
+# ==============================================================================
+
+class CreateYoupiSessionRequest(BaseModel):
+    plan_id: str
+    coupon_code: Optional[str] = None
+    customer_phone: Optional[str] = None
+
+
+class YoupiAdminVerifyRequest(BaseModel):
+    order_id: str
+    decision: str  # "verified" | "rejected"
+    reason: Optional[str] = None
+
+
+def _activate_paid_subscription(
+    db: Any,
+    user_id: str,
+    plan_id: str,
+    order_id: str,
+    payment_id: Optional[str] = None,
+) -> bool:
+    """Atomically marks transaction completed (idempotent) and upgrades user's subscription."""
+    from app.services.payment_config import get_active_plans
+    live_plans = get_active_plans(db)
+    plan = live_plans.get((plan_id or "").lower()) or SUBSCRIPTION_PLANS.get((plan_id or "").lower())
+    if not plan:
+        return False
+
+    tx = db.execute(
+        "SELECT id, status FROM payments WHERE gateway_order_id = ? AND user_id = ?",
+        (order_id, user_id),
+    ).fetchone()
+    if not tx:
+        return False
+    if tx["status"] == "completed":
+        return True  # Idempotent: already credited
+
+    cur = db.execute(
+        """
+        UPDATE payments
+        SET status = 'completed',
+            gateway_payment_id = COALESCE(?, gateway_payment_id)
+        WHERE gateway_order_id = ? AND user_id = ? AND status != 'completed'
+        """,
+        (payment_id, order_id, user_id),
+    )
+    if cur.rowcount == 0:
+        return True
+
+    db.execute(
+        """
+        UPDATE users
+        SET storage_limit_mb = ?,
+            minutes_limit = ?,
+            subscription_tier = ?,
+            subscription_expires_at = datetime('now', '+30 days')
+        WHERE id = ?
+        """,
+        (plan["storage_mb"], plan["minutes"], plan["id"], user_id),
+    )
+    return True
+
+
+@router.post("/youpi/create-session")
+def create_youpi_session(
+    req: CreateYoupiSessionRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Creates a strict server-verified YouPI-PG v2 payment session for Pro or Agency plans.
+    Never exposes YOUPI_MERCHANT_API_KEY to the browser and always computes price server-side.
+    """
+    plan_id = req.plan_id.lower()
+    if plan_id not in SUBSCRIPTION_PLANS:
+        raise HTTPException(status_code=400, detail="Invalid subscription plan selected")
+
+    from app.services.payment_config import get_active_plans, get_payment_gateway_settings
+    order_id = f"YOUPI-{uuid.uuid4().hex[:12].upper()}"
+    idempotency_key = f"idem_{uuid.uuid4().hex[:16]}"
+
+    with get_db() as db:
+        live_plans = get_active_plans(db)
+        plan = live_plans.get(plan_id)
+        if not plan or plan_id == "free":
+            raise HTTPException(status_code=400, detail="Invalid paid subscription plan selected")
+        pg = get_payment_gateway_settings(db)
+        if not pg["youpi_enabled"] or not pg["youpi_api_url"] or not pg["youpi_merchant_api_key"]:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="YouPI-PG gateway is not configured by Admin yet (configure it in Admin Panel -> Payment Gateways).",
+            )
+
+        final_paise = _apply_atomic_coupon(db, req.coupon_code, current_user["id"], plan["amount_inr"])
+        amount_inr_str = f"{final_paise / 100:.2f}"
+
+        headers = {
+            "Content-Type": "application/json",
+            "X-Merchant-Key": pg["youpi_merchant_api_key"],
+            "X-Api-Key": pg["youpi_merchant_api_key"],
+            "Idempotency-Key": idempotency_key,
+        }
+        if pg["youpi_merchant_id"]:
+            headers["X-Merchant-Id"] = pg["youpi_merchant_id"]
+
+        payload = {
+            "orderId": order_id,
+            "amount": amount_inr_str,
+            "currency": "INR",
+            "description": f"ClipForge AI - {plan['name']} Subscription",
+            "returnUrl": f"{settings.FRONTEND_URL.rstrip('/')}/pricing?youpi_order={order_id}",
+            "customer": {
+                "name": current_user.get("full_name") or "ClipForge Creator",
+                "email": current_user.get("email") or "",
+                **({"phoneNumber": req.customer_phone.strip()} if req.customer_phone and req.customer_phone.strip() else {}),
+            },
+            "metadata": {
+                "user_id": current_user["id"],
+                "plan_id": plan_id,
+            },
+        }
+
+        try:
+            resp = httpx.post(
+                f"{pg['youpi_api_url'].rstrip('/')}/api/v1/payments",
+                json={**payload, "method": "UPI"},
+                headers=headers,
+                timeout=15.0,
+            )
+            if resp.status_code == 503:
+                try:
+                    err_code = resp.json().get("code")
+                except Exception:
+                    err_code = None
+                if err_code == "OBSERVERS_UNHEALTHY":
+                    logger.info("YouPI-PG observers offline; creating MANUAL_UPI QR checkout session.")
+                    resp = httpx.post(
+                        f"{pg['youpi_api_url'].rstrip('/')}/api/v1/payments",
+                        json={**payload, "method": "MANUAL_UPI"},
+                        headers={**headers, "Idempotency-Key": f"{idempotency_key}_m"},
+                        timeout=15.0,
+                    )
+            if resp.status_code not in (200, 201):
+                logger.error(f"YouPI-PG create-session rejected: {resp.status_code} {resp.text[:300]}")
+                gw_err = ""
+                try:
+                    gw_err = resp.json().get("error") or ""
+                except Exception:
+                    pass
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"YouPI-PG rejected checkout: {gw_err}" if gw_err else "Failed to initialize YouPI-PG checkout session.",
+                )
+            data = resp.json()
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error(f"YouPI-PG connection error: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="YouPI-PG gateway unreachable.",
+            )
+
+        payment_id = data.get("paymentId")
+        checkout_url = data.get("checkoutUrl")
+        if not payment_id or not checkout_url:
+            raise HTTPException(status_code=502, detail="Invalid response from YouPI-PG gateway.")
+
+        db.execute(
+            """
+            INSERT INTO payments (id, user_id, plan_id, gateway, gateway_order_id, gateway_payment_id, amount_cents, currency, status)
+            VALUES (?, ?, ?, 'youpi', ?, ?, ?, 'INR', 'pending')
+            """,
+            (str(uuid.uuid4()), current_user["id"], plan_id, order_id, payment_id, final_paise),
+        )
+
+    return {
+        "order_id": order_id,
+        "payment_id": payment_id,
+        "checkout_url": checkout_url,
+        "amount": final_paise,
+        "amount_inr": amount_inr_str,
+        "currency": "INR",
+        "plan_id": plan_id,
+        "status": data.get("status", "INITIATED"),
+    }
+
+
+@router.post("/youpi/webhook")
+async def youpi_webhook(
+    request: Request,
+    x_youpi_signature: Optional[str] = Header(None, alias="X-YouPI-Signature"),
+    x_signature: Optional[str] = Header(None, alias="X-Signature"),
+):
+    """
+    Receives and strictly verifies HMAC-SHA256 signed webhooks from YouPI-PG v2.
+    Validates signature, amountPaise match, and processes each order idempotently.
+    """
+    from app.services.payment_config import get_payment_gateway_settings
+    with get_db() as db:
+        pg = get_payment_gateway_settings(db)
+    webhook_secret = pg["youpi_webhook_secret"]
+    sig_header = (x_youpi_signature or x_signature or "").strip()
+    if not webhook_secret or not sig_header:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing YouPI webhook secret or signature")
+
+    raw_body = await request.body()
+    expected_sig = hmac.new(
+        webhook_secret.encode("utf-8"),
+        raw_body,
+        hashlib.sha256,
+    ).hexdigest()
+    provided_sig = sig_header.replace("sha256=", "", 1).strip()
+    if not hmac.compare_digest(expected_sig, provided_sig):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid YouPI webhook signature")
+
+    event = json.loads(raw_body.decode("utf-8"))
+    order_id = event.get("orderId")
+    payment_id = event.get("paymentId")
+    gw_status = str(event.get("status") or "").upper()
+    amount_paise = event.get("amountPaise")
+
+    if not order_id and not payment_id:
+        raise HTTPException(status_code=400, detail="Missing orderId or paymentId in webhook")
+
+    with get_db() as db:
+        tx = db.execute(
+            "SELECT * FROM payments WHERE gateway_order_id = ? OR gateway_payment_id = ?",
+            (order_id, payment_id),
+        ).fetchone()
+        if not tx:
+            raise HTTPException(status_code=404, detail="Transaction not found")
+        tx_dict = dict(tx)
+
+        if amount_paise is not None and int(amount_paise) != int(tx_dict["amount_cents"]):
+            logger.warning(f"YouPI webhook amount mismatch for {tx_dict['gateway_order_id']}: expected {tx_dict['amount_cents']}, got {amount_paise}")
+            raise HTTPException(status_code=400, detail="Payment amount mismatch")
+
+        if tx_dict["status"] == "completed":
+            return {"received": True, "duplicate": True}
+
+        if gw_status in ("SUCCESS", "OBSERVED_SUCCESS", "RECONCILED"):
+            _activate_paid_subscription(db, tx_dict["user_id"], tx_dict["plan_id"], tx_dict["gateway_order_id"], payment_id)
+        elif gw_status == "MANUAL_REVIEW":
+            db.execute(
+                "UPDATE payments SET status = 'pending_verification', gateway_payment_id = COALESCE(?, gateway_payment_id) WHERE id = ?",
+                (payment_id, tx_dict["id"]),
+            )
+        elif gw_status in ("FAILED", "EXPIRED", "CANCELLED"):
+            db.execute(
+                "UPDATE payments SET status = ? WHERE id = ? AND status != 'completed'",
+                (gw_status.lower(), tx_dict["id"]),
+            )
+
+    return {"received": True, "status": gw_status}
+
+
+@router.get("/youpi/status/{order_id}")
+def get_youpi_payment_status(
+    order_id: str,
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """
+    Polls the authoritative YouPI-PG server status for the user's own order.
+    Never trusts client-supplied success flags.
+    """
+    with get_db() as db:
+        tx = db.execute(
+            "SELECT * FROM payments WHERE gateway_order_id = ? AND user_id = ?",
+            (order_id, current_user["id"]),
+        ).fetchone()
+        if not tx:
+            raise HTTPException(status_code=404, detail="Order not found")
+        tx_dict = dict(tx)
+
+        if tx_dict["status"] == "completed":
+            plan = SUBSCRIPTION_PLANS.get(tx_dict["plan_id"], {})
+            return {
+                "order_id": order_id,
+                "status": "completed",
+                "plan_id": tx_dict["plan_id"],
+                "tier": plan.get("name"),
+                "verified": True,
+            }
+
+        # Authoritative server-to-server poll to YouPI-PG
+        from app.services.payment_config import get_payment_gateway_settings
+        pg = get_payment_gateway_settings(db)
+        if pg["youpi_api_url"] and pg["youpi_merchant_api_key"] and tx_dict.get("gateway_payment_id"):
+            try:
+                headers = {
+                    "X-Merchant-Key": pg["youpi_merchant_api_key"],
+                    "X-Api-Key": pg["youpi_merchant_api_key"],
+                }
+                if pg["youpi_merchant_id"]:
+                    headers["X-Merchant-Id"] = pg["youpi_merchant_id"]
+                resp = httpx.get(
+                    f"{pg['youpi_api_url'].rstrip('/')}/api/v1/payments/{tx_dict['gateway_payment_id']}",
+                    headers=headers,
+                    timeout=10.0,
+                )
+                if resp.status_code == 200:
+                    gw = resp.json()
+                    gw_status = str(gw.get("status") or "").upper()
+                    gw_paise = gw.get("amountPaise")
+                    if gw_paise is not None and int(gw_paise) != int(tx_dict["amount_cents"]):
+                        raise HTTPException(status_code=400, detail="Payment amount verification mismatch")
+
+                    if gw_status in ("SUCCESS", "OBSERVED_SUCCESS", "RECONCILED"):
+                        _activate_paid_subscription(db, current_user["id"], tx_dict["plan_id"], order_id, tx_dict["gateway_payment_id"])
+                        plan = SUBSCRIPTION_PLANS.get(tx_dict["plan_id"], {})
+                        return {
+                            "order_id": order_id,
+                            "status": "completed",
+                            "plan_id": tx_dict["plan_id"],
+                            "tier": plan.get("name"),
+                            "verified": True,
+                        }
+                    if gw_status in ("FAILED", "EXPIRED", "CANCELLED"):
+                        db.execute("UPDATE payments SET status = ? WHERE id = ?", (gw_status.lower(), tx_dict["id"]))
+                        return {"order_id": order_id, "status": gw_status.lower(), "verified": False}
+            except HTTPException:
+                raise
+            except Exception as e:
+                logger.warning(f"YouPI-PG status poll notice for {order_id}: {e}")
+
+        return {"order_id": order_id, "status": tx_dict["status"], "verified": False}
+
+
+@router.post("/youpi/admin-verify")
+def admin_verify_youpi_manual_payment(
+    req: YoupiAdminVerifyRequest,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    """Admin-only verification for MANUAL_REVIEW UPI UTR claims after bank reconciliation."""
+    decision = req.decision.strip().lower()
+    if decision not in ("verified", "rejected"):
+        raise HTTPException(status_code=400, detail="Decision must be 'verified' or 'rejected'")
+    if decision == "rejected" and not (req.reason and req.reason.strip()):
+        raise HTTPException(status_code=400, detail="A rejection reason is required")
+
+    with get_db() as db:
+        tx = db.execute("SELECT * FROM payments WHERE gateway_order_id = ?", (req.order_id,)).fetchone()
+        if not tx:
+            raise HTTPException(status_code=404, detail="Order not found")
+        tx_dict = dict(tx)
+        if tx_dict["status"] in ("completed", "rejected"):
+            raise HTTPException(status_code=409, detail=f"Order already finalized as '{tx_dict['status']}'")
+
+        if decision == "verified":
+            _activate_paid_subscription(db, tx_dict["user_id"], tx_dict["plan_id"], tx_dict["gateway_order_id"], tx_dict.get("gateway_payment_id"))
+            return {"success": True, "order_id": req.order_id, "status": "completed"}
+
+        db.execute("UPDATE payments SET status = 'rejected' WHERE id = ?", (tx_dict["id"],))
+        return {"success": True, "order_id": req.order_id, "status": "rejected", "reason": req.reason}

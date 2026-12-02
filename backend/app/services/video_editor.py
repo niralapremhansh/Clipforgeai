@@ -392,6 +392,24 @@ def generate_ass_subtitles(
             alignment = 1 + h_col
             margin_v = 120
 
+    wm_pos = str(cfg.get("watermark_position") or "top-right").lower()
+    wm_align_map = {
+        "bottom-left": 1,
+        "bottom-right": 3,
+        "center": 5,
+        "top-left": 7,
+        "top-right": 9,
+    }
+    wm_align = wm_align_map.get(wm_pos, 9)
+    wm_size = max(14, min(72, int(cfg.get("watermark_size") or 28)))
+    wm_opacity = max(10, min(100, int(cfg.get("watermark_opacity") or 70)))
+    wm_alpha = f"{int(round((100 - wm_opacity) / 100.0 * 255)):02X}"
+    wm_hex = str(cfg.get("watermark_color") or "#FFFFFF").lstrip("#")
+    if len(wm_hex) == 6:
+        wm_ass_color = f"&H{wm_alpha}{wm_hex[4:6]}{wm_hex[2:4]}{wm_hex[0:2]}".upper()
+    else:
+        wm_ass_color = f"&H{wm_alpha}FFFFFF"
+
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: 1080
@@ -402,7 +420,7 @@ ScaledBorderAndShadow: yes
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: ClipDefault,{font_name},{font_size},{primary_color},{highlight_color},{outline_color},{back_color},-1,0,0,0,100,100,0,0,{border_style},{outline_w},{shadow_w},{alignment},40,40,{margin_v},1
 Style: TopBanner,Arial Black,48,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,3,4,0,8,30,30,60,1
-Style: Watermark,Arial,28,&H50FFFFFF,&H50FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,9,30,30,45,1
+Style: Watermark,Arial,{wm_size},{wm_ass_color},{wm_ass_color},&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,{wm_align},30,30,45,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -568,7 +586,7 @@ def render_clip(
     camera_animation: Optional[str] = None,
     transition: Optional[str] = None,
     progress_callback: Optional[Any] = None,
-    target_resolution: str = "4k"
+    target_resolution: str = "1080p"
 ) -> dict[str, Any]:
     """
     Renders the final processed MP4 clip with trimming, aspect reframing,
@@ -587,7 +605,7 @@ def render_clip(
     cfg = caption_style or {}
 
     # Check target resolution from parameter or caption_style config (defaulting to 4K for maximum quality)
-    req_res = str(cfg.get("target_resolution") or target_resolution or "4k").lower()
+    req_res = str(cfg.get("target_resolution") or target_resolution or "1080p").lower()
     is_4k = req_res in ("4k", "2160p", "uhd")
     
     # Check keyframes passed in function or via caption_style config
@@ -710,14 +728,16 @@ def render_clip(
         speed_v_str = f"setpts=PTS/{playback_speed:.2f}"
         speed_a_str = f"atempo={playback_speed:.2f}"
 
-    # Step 2: Subtitle Burn-In
+    # Step 2: Subtitle & Anti-Copy Watermark Burn-In
     temp_ass_path = None
-    if burn_subtitles and segments:
+    has_subtitles = bool(burn_subtitles and segments)
+    has_watermark = bool(cfg.get("watermark_text") or cfg.get("top_hook_banner"))
+    if has_subtitles or has_watermark:
         temp_ass_path = out_path.parent / f"{out_path.stem}_subs.ass"
-        generate_ass_subtitles(segments, start_time, temp_ass_path, caption_style)
+        generate_ass_subtitles(segments if has_subtitles else [], start_time, temp_ass_path, caption_style)
         
         # Inject animated bouncy emoji/sticker popups if enabled (default: True)
-        if cfg.get("enable_stickers", True):
+        if has_subtitles and cfg.get("enable_stickers", True):
             try:
                 from app.services.broll_engine import inject_animated_stickers_into_ass
                 inject_animated_stickers_into_ass(temp_ass_path, segments, start_time, duration)

@@ -31,17 +31,222 @@ import {
   Share2,
   ExternalLink,
   Folder,
-  Film
+  Film,
+  CreditCard,
+  Lock,
+  Save
 } from "lucide-react";
 
 export default function SuperAdminPanel() {
   // Navigation Tabs: Only Admin Modules
-  const [activeTab, setActiveTab] = useState<"overview" | "accounts" | "analytics" | "watermark" | "support">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "accounts" | "analytics" | "watermark" | "payments" | "support">("overview");
 
   // Telemetry & Platform KPIs
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [emergencyData, setEmergencyData] = useState<any>(null);
+
+  // Payment Gateway & Receiving Account Control (Admin Only)
+  const [pgConfig, setPgConfig] = useState<any>(null);
+  const [pgActiveGateway, setPgActiveGateway] = useState<"razorpay" | "stripe">("razorpay");
+  const [pgYoupiToggle, setPgYoupiToggle] = useState(true);
+  const [pgYoupiUrl, setPgYoupiUrl] = useState("");
+  const [pgMerchantId, setPgMerchantId] = useState("");
+  const [pgReceivingUpi, setPgReceivingUpi] = useState("");
+  const [pgAccountLabel, setPgAccountLabel] = useState("Primary Merchant Account");
+  const [pgApiKeyInput, setPgApiKeyInput] = useState("");
+  const [pgWebhookSecretInput, setPgWebhookSecretInput] = useState("");
+  const [pgRazorpayEnabled, setPgRazorpayEnabled] = useState(true);
+  const [pgRazorpayKeyId, setPgRazorpayKeyId] = useState("");
+  const [pgRazorpayKeySecretInput, setPgRazorpayKeySecretInput] = useState("");
+  const [pgRazorpayAccountLabel, setPgRazorpayAccountLabel] = useState("Primary Razorpay Settlement");
+  const [pgRazorpaySettlementBank, setPgRazorpaySettlementBank] = useState("");
+  const [pgStripeEnabled, setPgStripeEnabled] = useState(true);
+  const [savingPg, setSavingPg] = useState(false);
+
+  // Payout / Settlement Accounts Manager (Add, Enable/Disable, Set Default)
+  const [showAddAccountForm, setShowAddAccountForm] = useState(false);
+  const [newAccGateway, setNewAccGateway] = useState<"razorpay" | "youpi" | "stripe">("razorpay");
+  const [newAccLabel, setNewAccLabel] = useState("");
+  const [newAccHolder, setNewAccHolder] = useState("");
+  const [newAccBankName, setNewAccBankName] = useState("");
+  const [newAccDestination, setNewAccDestination] = useState("");
+  const [newAccIfsc, setNewAccIfsc] = useState("");
+  const [newAccKeyId, setNewAccKeyId] = useState("");
+  const [newAccKeySecret, setNewAccKeySecret] = useState("");
+  const [newAccIsDefault, setNewAccIsDefault] = useState(true);
+  const [savingAccount, setSavingAccount] = useState(false);
+  const [planEdits, setPlanEdits] = useState<Record<string, { price_inr_rupees: number; price_usd_dollars: number; storage_mb: number; minutes_limit: number }>>({
+    free: { price_inr_rupees: 0, price_usd_dollars: 0, storage_mb: 2048, minutes_limit: 120 },
+    pro: { price_inr_rupees: 499, price_usd_dollars: 6, storage_mb: 10000, minutes_limit: 500 },
+    agency: { price_inr_rupees: 1499, price_usd_dollars: 18, storage_mb: 50000, minutes_limit: 2000 },
+  });
+  const [savingPlanId, setSavingPlanId] = useState<string | null>(null);
+
+  const fetchPaymentSettings = async () => {
+    try {
+      const res = await api.get("/admin/payment-settings");
+      const d = res.data;
+      setPgConfig(d);
+      setPgActiveGateway(d.active_gateway || "youpi");
+      setPgYoupiToggle(Boolean(d.youpi_toggle));
+      setPgYoupiUrl(d.youpi_api_url || "");
+      setPgMerchantId(d.youpi_merchant_id || "");
+      setPgReceivingUpi(d.youpi_receiving_upi || "");
+      setPgAccountLabel(d.youpi_account_label || "Primary Merchant Account");
+      setPgRazorpayEnabled(d.razorpay_enabled !== false);
+      setPgRazorpayKeyId(d.razorpay_key_id || "");
+      setPgRazorpayAccountLabel(d.razorpay_account_label || "Primary Razorpay Settlement");
+      setPgRazorpaySettlementBank(d.razorpay_settlement_bank || "");
+      setPgStripeEnabled(d.stripe_enabled !== false);
+      if (d.plans) {
+        const nextEdits: any = {};
+        for (const pid of ["free", "pro", "agency"]) {
+          const p = d.plans[pid];
+          if (p) {
+            nextEdits[pid] = {
+              price_inr_rupees: Math.round((p.amount_inr || 0) / 100),
+              price_usd_dollars: Number(((p.amount_usd || 0) / 100).toFixed(2)),
+              storage_mb: Number(p.storage_mb || 2048),
+              minutes_limit: Number(p.minutes || 120),
+            };
+          }
+        }
+        setPlanEdits((prev) => ({ ...prev, ...nextEdits }));
+      }
+    } catch (e) {
+      console.error("Failed to fetch admin payment settings", e);
+    }
+  };
+
+  const handleSavePlanPricing = async (pid: string) => {
+    const draft = planEdits[pid];
+    if (!draft) return;
+    setSavingPlanId(pid);
+    try {
+      await api.put(`/admin/plans/${pid}`, draft);
+      alert(`${pid.toUpperCase()} monthly plan price & limits updated!`);
+      await fetchPaymentSettings();
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to update plan pricing.");
+    } finally {
+      setSavingPlanId(null);
+    }
+  };
+
+  const handleSavePaymentSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPg(true);
+    try {
+      const payload: any = {
+        active_gateway: pgActiveGateway,
+        youpi_toggle: pgYoupiToggle,
+        youpi_api_url: pgYoupiUrl,
+        youpi_merchant_id: pgMerchantId,
+        youpi_receiving_upi: pgReceivingUpi,
+        youpi_account_label: pgAccountLabel,
+        razorpay_enabled: pgRazorpayEnabled,
+        razorpay_key_id: pgRazorpayKeyId,
+        razorpay_account_label: pgRazorpayAccountLabel,
+        razorpay_settlement_bank: pgRazorpaySettlementBank,
+        stripe_enabled: pgStripeEnabled,
+      };
+      if (pgApiKeyInput.trim()) payload.youpi_merchant_api_key = pgApiKeyInput.trim();
+      if (pgWebhookSecretInput.trim()) payload.youpi_webhook_secret = pgWebhookSecretInput.trim();
+      if (pgRazorpayKeySecretInput.trim()) payload.razorpay_key_secret = pgRazorpayKeySecretInput.trim();
+      const res = await api.put("/admin/payment-settings", payload);
+      setPgConfig(res.data);
+      setPgApiKeyInput("");
+      setPgWebhookSecretInput("");
+      setPgRazorpayKeySecretInput("");
+      alert("Payment gateway & receiving account settings encrypted and saved!");
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to save payment settings.");
+    } finally {
+      setSavingPg(false);
+    }
+  };
+
+  const handleAddPayoutAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newAccLabel.trim()) return;
+    setSavingAccount(true);
+    try {
+      const res = await api.post("/admin/payment-accounts", {
+        gateway: newAccGateway,
+        label: newAccLabel.trim(),
+        account_holder: newAccHolder.trim(),
+        bank_name: newAccBankName.trim(),
+        destination: newAccDestination.trim(),
+        ifsc: newAccIfsc.trim(),
+        key_id: newAccKeyId.trim(),
+        key_secret: newAccKeySecret.trim(),
+        enabled: true,
+        is_default: newAccIsDefault,
+      });
+      if (res.data?.settings) {
+        setPgConfig(res.data.settings);
+        await fetchPaymentSettings();
+      }
+      setNewAccLabel("");
+      setNewAccHolder("");
+      setNewAccBankName("");
+      setNewAccDestination("");
+      setNewAccIfsc("");
+      setNewAccKeyId("");
+      setNewAccKeySecret("");
+      setShowAddAccountForm(false);
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to add payout account.");
+    } finally {
+      setSavingAccount(false);
+    }
+  };
+
+  const handleTogglePayoutAccount = async (acc: any) => {
+    try {
+      const res = await api.patch(`/admin/payment-accounts/${acc.id}`, { enabled: !acc.enabled });
+      if (res.data?.settings) setPgConfig(res.data.settings);
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to toggle account.");
+    }
+  };
+
+  const handleSetDefaultPayoutAccount = async (acc: any) => {
+    try {
+      const res = await api.patch(`/admin/payment-accounts/${acc.id}`, { is_default: true, enabled: true });
+      if (res.data?.settings) {
+        setPgConfig(res.data.settings);
+        await fetchPaymentSettings();
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to activate account.");
+    }
+  };
+
+  const handleDeletePayoutAccount = async (accountId: string) => {
+    try {
+      const res = await api.delete(`/admin/payment-accounts/${accountId}`);
+      if (res.data?.settings) setPgConfig(res.data.settings);
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to delete account.");
+    }
+  };
+
+  const handleAdminVerifyTx = async (orderId: string, decision: "verified" | "rejected") => {
+    let reason: string | undefined;
+    if (decision === "rejected") {
+      const input = prompt("Enter rejection reason (required):");
+      if (!input || !input.trim()) return;
+      reason = input.trim();
+    }
+    try {
+      await api.post("/payments/youpi/admin-verify", { order_id: orderId, decision, reason });
+      await fetchPaymentSettings();
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Verification action failed.");
+    }
+  };
 
   // Live Sync Indicator
   const [lastSyncedTime, setLastSyncedTime] = useState<string>("");
@@ -192,6 +397,7 @@ export default function SuperAdminPanel() {
     else if (activeTab === "accounts") fetchAccounts();
     else if (activeTab === "analytics") fetchUploadsAnalytics();
     else if (activeTab === "watermark") fetchWatermarkSettings();
+    else if (activeTab === "payments") fetchPaymentSettings();
     else if (activeTab === "support") fetchSupportTickets();
   }, [activeTab]);
 
@@ -483,6 +689,7 @@ export default function SuperAdminPanel() {
             { id: "accounts", label: `👥 Manage Accounts (${users.length})`, icon: Users },
             { id: "analytics", label: "📈 User Uploads & Destinations", icon: BarChart3 },
             { id: "watermark", label: "💧 Watermark & Plan Rules", icon: Droplets },
+            { id: "payments", label: "💳 Payment Gateways & Setup", icon: CreditCard },
             { id: "support", label: `🎧 Customer Support (${supportTickets.length})`, icon: LifeBuoy },
           ].map((tab) => {
             const Icon = tab.icon;
@@ -1471,6 +1678,557 @@ export default function SuperAdminPanel() {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6 (ADMIN ONLY): PAYMENT GATEWAYS, RECEIVING ACCOUNT & YOUPI-PG SETUP */}
+        {activeTab === "payments" && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Left 7 Cols: Receiving Account & Gateway Control Form */}
+              <form
+                onSubmit={handleSavePaymentSettings}
+                className="lg:col-span-7 rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-5"
+              >
+                <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                  <div>
+                    <h3 className="text-base font-bold text-white flex items-center gap-2">
+                      <CreditCard className="h-5 w-5 text-emerald-400" />
+                      <span>Payment Gateway &amp; Receiving Account Control</span>
+                    </h3>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Configure which merchant account &amp; UPI VPA collects paid subscriptions. Secrets are encrypted at rest and never exposed to users.
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase border ${
+                      pgConfig?.razorpay_configured
+                        ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                        : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                    }`}
+                  >
+                    {pgConfig?.razorpay_configured ? "Razorpay Ready" : "Sandbox Mode"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 text-xs">
+                  <label className="space-y-1">
+                    <span className="text-slate-300 font-semibold block">Default Checkout Gateway</span>
+                    <select
+                      value={pgActiveGateway}
+                      onChange={(e) => setPgActiveGateway(e.target.value as any)}
+                      className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none"
+                    >
+                      <option value="razorpay">Razorpay (INR / UPI / Cards / Netbanking)</option>
+                      <option value="stripe">Stripe (Global USD)</option>
+                    </select>
+                  </label>
+                </div>
+
+                {/* Razorpay Instant Settlement & API Credentials */}
+                <div className="rounded-xl border border-indigo-500/25 bg-slate-950/60 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-indigo-300">Razorpay Settlement Account &amp; Instant Keys</span>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                      pgConfig?.razorpay_configured ? "bg-emerald-500/15 text-emerald-400" : "bg-amber-500/15 text-amber-300"
+                    }`}>
+                      {pgConfig?.razorpay_configured ? "Razorpay Live/Test Keys Saved" : "Sandbox Mode (No Keys)"}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">Razorpay Settlement Label</span>
+                      <input
+                        type="text"
+                        value={pgRazorpayAccountLabel}
+                        onChange={(e) => setPgRazorpayAccountLabel(e.target.value)}
+                        placeholder="e.g. HDFC Business Current A/C"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none focus:border-indigo-500"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">Bank Account / Settlement Details</span>
+                      <input
+                        type="text"
+                        value={pgRazorpaySettlementBank}
+                        onChange={(e) => setPgRazorpaySettlementBank(e.target.value)}
+                        placeholder="e.g. HDFC ••4521 (IFSC: HDFC0001234)"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none focus:border-indigo-500"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">Razorpay Key ID</span>
+                      <input
+                        type="text"
+                        value={pgRazorpayKeyId}
+                        onChange={(e) => setPgRazorpayKeyId(e.target.value)}
+                        placeholder="rzp_live_... or rzp_test_..."
+                        className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white font-mono outline-none focus:border-indigo-500"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold flex items-center justify-between">
+                        <span>Razorpay Key Secret</span>
+                        {pgConfig?.razorpay_has_secret && (
+                          <span className="text-[10px] text-emerald-400 font-mono">Saved: {pgConfig.razorpay_secret_masked}</span>
+                        )}
+                      </span>
+                      <input
+                        type="password"
+                        value={pgRazorpayKeySecretInput}
+                        onChange={(e) => setPgRazorpayKeySecretInput(e.target.value)}
+                        placeholder={pgConfig?.razorpay_has_secret ? "Leave blank to keep saved secret" : "Paste Razorpay Key Secret"}
+                        className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-white outline-none focus:border-indigo-500"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Gateway Enable / Disable Controls */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs">
+                  <label className={`flex items-center justify-between rounded-xl border px-3 py-2.5 cursor-pointer ${pgRazorpayEnabled ? "border-indigo-500/40 bg-indigo-500/10 text-indigo-200" : "border-slate-800 bg-slate-950 text-slate-400"}`}>
+                    <span className="font-semibold">Razorpay Instant (INR / UPI / Cards)</span>
+                    <input type="checkbox" checked={pgRazorpayEnabled} onChange={(e) => setPgRazorpayEnabled(e.target.checked)} className="accent-indigo-500" />
+                  </label>
+                  <label className={`flex items-center justify-between rounded-xl border px-3 py-2.5 cursor-pointer ${pgStripeEnabled ? "border-pink-500/40 bg-pink-500/10 text-pink-200" : "border-slate-800 bg-slate-950 text-slate-400"}`}>
+                    <span className="font-semibold">Stripe USD (Global Cards)</span>
+                    <input type="checkbox" checked={pgStripeEnabled} onChange={(e) => setPgStripeEnabled(e.target.checked)} className="accent-pink-500" />
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingPg}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 py-3 text-xs font-bold text-white shadow transition disabled:opacity-50"
+                >
+                  <Save className="h-4 w-4" />
+                  {savingPg ? "Encrypting & Saving..." : "Save Payment Gateway Settings"}
+                </button>
+              </form>
+
+              {/* Right 5 Cols: Admin-Only Setup & Security Guide */}
+              <div className="lg:col-span-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 space-y-4 text-xs">
+                <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                  <Lock className="h-4 w-4 text-indigo-400" />
+                  <span>Razorpay &amp; Stripe Setup Guide (Admin Only)</span>
+                </h3>
+                <ol className="space-y-2.5 text-slate-300 list-decimal list-inside leading-relaxed">
+                  <li>
+                    <strong>Razorpay Keys:</strong> Copy your <code className="text-indigo-300">Key ID</code> (`rzp_live_...` or `rzp_test_...`) and <code className="text-indigo-300">Key Secret</code> from Razorpay Dashboard &rarr; Account &amp; Settings &rarr; API Keys.
+                  </li>
+                  <li>
+                    <strong>Bank Settlement:</strong> Razorpay automatically settles captured UPI/Card payments to the bank account linked in your Razorpay Dashboard (tracked here in <em>Receiving &amp; Settlement Accounts</em>).
+                  </li>
+                  <li>
+                    <strong>Security Enforced Automatically:</strong> Server-side plan price lookup, HMAC-SHA256 signature verification, atomic single-use coupons, and encrypted secrets at rest.
+                  </li>
+                </ol>
+              </div>
+            </div>
+
+            {/* Receiving & Settlement Accounts Manager */}
+            <div className="rounded-2xl border border-emerald-500/30 bg-slate-900/80 p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    <CreditCard className="h-5 w-5 text-emerald-400" />
+                    <span>Receiving &amp; Settlement Accounts (Where Money Goes)</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Manage which bank account / UPI / Razorpay account receives payments, add new accounts, or enable/disable them anytime.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddAccountForm((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-bold text-white transition shrink-0"
+                >
+                  {showAddAccountForm ? "Cancel" : "+ Add Account"}
+                </button>
+              </div>
+
+              {/* Active Payout Summary */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl border border-indigo-500/30 bg-slate-950/70 p-3.5 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-indigo-300 font-bold">Razorpay Settlement Account</div>
+                    <div className="text-sm font-bold text-white mt-0.5">{pgConfig?.razorpay_account_label || "Primary Razorpay Settlement"}</div>
+                    <div className="text-slate-400 mt-0.5">{pgConfig?.razorpay_settlement_bank || "Bank / A/C summary not set yet"}</div>
+                    {pgConfig?.razorpay_key_id && <div className="text-[11px] text-emerald-400 font-mono mt-1">Key: {pgConfig.razorpay_key_id}</div>}
+                  </div>
+                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${pgRazorpayEnabled ? "bg-emerald-500/15 text-emerald-400" : "bg-slate-800 text-slate-400"}`}>
+                    {pgRazorpayEnabled ? "ENABLED" : "DISABLED"}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-pink-500/30 bg-slate-950/70 p-3.5 flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-[11px] uppercase tracking-wider text-pink-300 font-bold">Stripe Global Settlement</div>
+                    <div className="text-sm font-bold text-white mt-0.5">International USD Cards</div>
+                    <div className="text-slate-400 mt-0.5">{pgConfig?.stripe_configured ? "Stripe API Keys Configured" : "Sandbox / Env Keys"}</div>
+                  </div>
+                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${pgStripeEnabled ? "bg-emerald-500/15 text-emerald-400" : "bg-slate-800 text-slate-400"}`}>
+                    {pgStripeEnabled ? "ENABLED" : "DISABLED"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Add New Account Form */}
+              {showAddAccountForm && (
+                <form onSubmit={handleAddPayoutAccount} className="rounded-xl border border-indigo-500/40 bg-slate-950/90 p-4 space-y-3 text-xs">
+                  <div className="text-xs font-bold text-indigo-300">Add New Payout / Settlement Account</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">Gateway</span>
+                      <select
+                        value={newAccGateway}
+                        onChange={(e) => setNewAccGateway(e.target.value as any)}
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white outline-none"
+                      >
+                        <option value="razorpay">Razorpay</option>
+                        <option value="stripe">Stripe</option>
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">Account Label *</span>
+                      <input
+                        type="text"
+                        required
+                        value={newAccLabel}
+                        onChange={(e) => setNewAccLabel(e.target.value)}
+                        placeholder="e.g. HDFC Business Current"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white outline-none"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">Account Holder Name</span>
+                      <input
+                        type="text"
+                        value={newAccHolder}
+                        onChange={(e) => setNewAccHolder(e.target.value)}
+                        placeholder="e.g. Premhansh Kumar"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white outline-none"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">Bank Name</span>
+                      <input
+                        type="text"
+                        value={newAccBankName}
+                        onChange={(e) => setNewAccBankName(e.target.value)}
+                        placeholder="e.g. HDFC Bank / Axis Bank"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white outline-none"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">Account No. / UPI ID</span>
+                      <input
+                        type="text"
+                        value={newAccDestination}
+                        onChange={(e) => setNewAccDestination(e.target.value)}
+                        placeholder="e.g. ••••4521 or name@okaxis"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white font-mono outline-none"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">IFSC Code</span>
+                      <input
+                        type="text"
+                        value={newAccIfsc}
+                        onChange={(e) => setNewAccIfsc(e.target.value)}
+                        placeholder="e.g. HDFC0001234"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white font-mono uppercase outline-none"
+                      />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-slate-300 font-semibold block">Gateway Key ID / Merchant ID</span>
+                      <input
+                        type="text"
+                        value={newAccKeyId}
+                        onChange={(e) => setNewAccKeyId(e.target.value)}
+                        placeholder="rzp_live_... or Merchant UUID"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white font-mono outline-none"
+                      />
+                    </label>
+                    <label className="space-y-1 sm:col-span-2">
+                      <span className="text-slate-300 font-semibold block">Key Secret / API Key (Encrypted at Rest)</span>
+                      <input
+                        type="password"
+                        value={newAccKeySecret}
+                        onChange={(e) => setNewAccKeySecret(e.target.value)}
+                        placeholder="Optional: Razorpay Key Secret or YouPI API Key"
+                        className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-white outline-none"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <label className="inline-flex items-center gap-2 cursor-pointer text-slate-300">
+                      <input type="checkbox" checked={newAccIsDefault} onChange={(e) => setNewAccIsDefault(e.target.checked)} className="accent-emerald-500" />
+                      <span>Set as Active Default Account for this Gateway</span>
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={savingAccount}
+                      className="rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 py-2 font-bold text-white transition disabled:opacity-50"
+                    >
+                      {savingAccount ? "Saving..." : "Save Account"}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* Saved Accounts List */}
+              {(pgConfig?.payout_accounts || []).length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-800 bg-slate-950/40 p-4 text-center text-xs text-slate-400">
+                  No extra payout accounts saved yet. Click <strong>+ Add Account</strong> to add &amp; manage Razorpay / UPI bank accounts.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {(pgConfig?.payout_accounts || []).map((acc: any) => (
+                    <div key={acc.id} className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
+                      <div className="space-y-0.5">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 font-bold uppercase text-[10px]">
+                            {acc.gateway}
+                          </span>
+                          <span className="font-bold text-white text-sm">{acc.label}</span>
+                          {acc.is_default && (
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">
+                              ACTIVE DEFAULT
+                            </span>
+                          )}
+                          <span className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${acc.enabled ? "bg-emerald-500/10 text-emerald-400" : "bg-rose-500/15 text-rose-400"}`}>
+                            {acc.enabled ? "ENABLED" : "DISABLED"}
+                          </span>
+                        </div>
+                        <div className="text-slate-400">
+                          {[acc.account_holder, acc.bank_name, acc.destination, acc.ifsc].filter(Boolean).join(" • ") || "No bank details"}
+                          {acc.key_id ? ` • Key: ${acc.key_id}` : ""}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {!acc.is_default && (
+                          <button
+                            type="button"
+                            onClick={() => handleSetDefaultPayoutAccount(acc)}
+                            className="rounded-lg bg-emerald-600/90 hover:bg-emerald-500 px-3 py-1.5 font-semibold text-white transition"
+                          >
+                            Set Active
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePayoutAccount(acc)}
+                          className={`rounded-lg px-3 py-1.5 font-semibold transition ${
+                            acc.enabled
+                              ? "bg-amber-500/20 text-amber-300 hover:bg-amber-500/30"
+                              : "bg-indigo-500/20 text-indigo-300 hover:bg-indigo-500/30"
+                          }`}
+                        >
+                          {acc.enabled ? "Disable" : "Enable"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePayoutAccount(acc.id)}
+                          className="rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 px-3 py-1.5 font-semibold transition"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Monthly Subscription Plan Pricing & Quota Control */}
+            <div className="rounded-2xl border border-indigo-500/30 bg-slate-900/80 p-6 space-y-4">
+              <div>
+                <h3 className="text-base font-bold text-white flex items-center gap-2">
+                  <Crown className="h-5 w-5 text-amber-400" />
+                  <span>Monthly Subscription Pricing &amp; Quota Control</span>
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Set how much each plan costs per month (₹ INR / $ USD) and its Storage &amp; Processing limits. Changes apply live to Pricing &amp; Checkout.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {(["free", "pro", "agency"] as const).map((pid) => {
+                  const draft = planEdits[pid];
+                  const isFree = pid === "free";
+                  return (
+                    <div key={pid} className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-3 text-xs">
+                      <div className="flex items-center justify-between">
+                        <span className="font-extrabold text-white uppercase tracking-wider">
+                          {pid === "free" ? "Free Forever" : pid === "pro" ? "Pro Creator" : "Agency Studio"}
+                        </span>
+                        <span className="text-[11px] font-bold text-indigo-400">
+                          {isFree ? "₹0 / mo" : `₹${draft.price_inr_rupees} / mo`}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5">
+                        <label className="space-y-1">
+                          <span className="text-slate-400 block">Monthly ₹ (INR)</span>
+                          <input
+                            type="number"
+                            min={0}
+                            disabled={isFree}
+                            value={draft.price_inr_rupees}
+                            onChange={(e) => {
+                              const inr = Math.max(0, Number(e.target.value) || 0);
+                              const autoUsd = inr === 0 ? 0 : Number((inr / 85).toFixed(2));
+                              setPlanEdits((prev) => ({
+                                ...prev,
+                                [pid]: { ...prev[pid], price_inr_rupees: inr, price_usd_dollars: autoUsd },
+                              }));
+                            }}
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white disabled:opacity-50"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-slate-400 block">Monthly $ (USD)</span>
+                          <input
+                            type="number"
+                            step="0.01"
+                            min={0}
+                            disabled={isFree}
+                            value={draft.price_usd_dollars}
+                            onChange={(e) =>
+                              setPlanEdits((prev) => ({
+                                ...prev,
+                                [pid]: { ...prev[pid], price_usd_dollars: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white disabled:opacity-50"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-slate-400 block">Storage (MB)</span>
+                          <input
+                            type="number"
+                            min={100}
+                            value={draft.storage_mb}
+                            onChange={(e) =>
+                              setPlanEdits((prev) => ({
+                                ...prev,
+                                [pid]: { ...prev[pid], storage_mb: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-slate-400 block">Processing (min/mo)</span>
+                          <input
+                            type="number"
+                            min={10}
+                            value={draft.minutes_limit}
+                            onChange={(e) =>
+                              setPlanEdits((prev) => ({
+                                ...prev,
+                                [pid]: { ...prev[pid], minutes_limit: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white"
+                          />
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSavePlanPricing(pid)}
+                        disabled={savingPlanId === pid}
+                        className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 py-2 text-xs font-bold text-white transition disabled:opacity-50"
+                      >
+                        {savingPlanId === pid ? "Saving..." : `Save ${pid.toUpperCase()} Plan`}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Subscription Transactions & Manual UTR Verification Queue */}
+            <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-bold text-white">Subscription Payments &amp; Manual UPI Review Queue</h3>
+                <button
+                  type="button"
+                  onClick={fetchPaymentSettings}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  Refresh
+                </button>
+              </div>
+
+              {!pgConfig?.transactions || pgConfig.transactions.length === 0 ? (
+                <p className="text-xs text-slate-400 py-6 text-center">No subscription transactions recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="text-[11px] uppercase text-slate-400 border-b border-slate-800">
+                      <tr>
+                        <th className="py-2 pr-3">Order ID</th>
+                        <th className="py-2 pr-3">User</th>
+                        <th className="py-2 pr-3">Plan</th>
+                        <th className="py-2 pr-3">Gateway</th>
+                        <th className="py-2 pr-3">Amount</th>
+                        <th className="py-2 pr-3">Status</th>
+                        <th className="py-2">Admin Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/70 text-slate-300">
+                      {pgConfig.transactions.map((tx: any) => (
+                        <tr key={tx.id}>
+                          <td className="py-2.5 pr-3 font-mono text-[11px] text-white">{tx.gateway_order_id}</td>
+                          <td className="py-2.5 pr-3">{tx.user_email || tx.user_id}</td>
+                          <td className="py-2.5 pr-3 uppercase font-bold text-indigo-300">{tx.plan_id}</td>
+                          <td className="py-2.5 pr-3 uppercase">{tx.gateway}</td>
+                          <td className="py-2.5 pr-3">₹{(Number(tx.amount_cents || 0) / 100).toFixed(2)}</td>
+                          <td className="py-2.5 pr-3">
+                            <span
+                              className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                tx.status === "completed"
+                                  ? "bg-emerald-500/20 text-emerald-300"
+                                  : tx.status === "rejected" || tx.status === "failed"
+                                  ? "bg-rose-500/20 text-rose-300"
+                                  : "bg-amber-500/20 text-amber-300"
+                              }`}
+                            >
+                              {tx.status}
+                            </span>
+                          </td>
+                          <td className="py-2.5">
+                            {tx.status !== "completed" && tx.status !== "rejected" ? (
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdminVerifyTx(tx.gateway_order_id, "verified")}
+                                  className="rounded-lg bg-emerald-600 hover:bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-white"
+                                >
+                                  Verify &amp; Activate
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleAdminVerifyTx(tx.gateway_order_id, "rejected")}
+                                  className="rounded-lg border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/30 px-2.5 py-1 text-[11px] font-bold text-rose-300"
+                                >
+                                  Reject
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-500">Finalized</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           </div>
         )}

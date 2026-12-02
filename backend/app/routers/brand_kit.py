@@ -20,6 +20,10 @@ class BrandKitUpdateRequest(BaseModel):
     secondary_color: Optional[str] = None
     font_family: Optional[str] = None
     watermark_text: Optional[str] = None
+    watermark_position: Optional[str] = None
+    watermark_size: Optional[int] = None
+    watermark_opacity: Optional[int] = None
+    watermark_color: Optional[str] = None
     caption_preset: Optional[dict[str, Any]] = None
 
 @router.get("/")
@@ -60,6 +64,19 @@ def update_user_brand_kit(req: BrandKitUpdateRequest, current_user: dict[str, An
         if req.watermark_text is not None:
             updates.append("watermark_text = ?")
             params.append(req.watermark_text)
+        if req.watermark_position is not None:
+            pos = req.watermark_position if req.watermark_position in {"top-left", "top-right", "bottom-left", "bottom-right", "center"} else "top-right"
+            updates.append("watermark_position = ?")
+            params.append(pos)
+        if req.watermark_size is not None:
+            updates.append("watermark_size = ?")
+            params.append(max(14, min(72, int(req.watermark_size))))
+        if req.watermark_opacity is not None:
+            updates.append("watermark_opacity = ?")
+            params.append(max(10, min(100, int(req.watermark_opacity))))
+        if req.watermark_color is not None:
+            updates.append("watermark_color = ?")
+            params.append(req.watermark_color[:16])
         if req.caption_preset is not None:
             updates.append("caption_preset_json = ?")
             params.append(json.dumps(req.caption_preset))
@@ -72,13 +89,20 @@ def update_user_brand_kit(req: BrandKitUpdateRequest, current_user: dict[str, An
         else:
             import uuid
             brand_id = str(uuid.uuid4())
+            pos = req.watermark_position if req.watermark_position in {"top-left", "top-right", "bottom-left", "bottom-right", "center"} else "top-right"
             db.execute("""
-                INSERT INTO brand_kits (id, user_id, brand_name, primary_color, secondary_color, font_family, watermark_text, caption_preset_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?);
+                INSERT INTO brand_kits (
+                    id, user_id, brand_name, primary_color, secondary_color, font_family,
+                    watermark_text, watermark_position, watermark_size, watermark_opacity, watermark_color, caption_preset_json
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
             """, (
                 brand_id, current_user["id"], req.brand_name or "My Brand",
                 req.primary_color or "#6366F1", req.secondary_color or "#EC4899",
-                req.font_family or "Inter", req.watermark_text,
+                req.font_family or "Inter", req.watermark_text, pos,
+                max(14, min(72, int(req.watermark_size or 28))),
+                max(10, min(100, int(req.watermark_opacity or 70))),
+                (req.watermark_color or "#FFFFFF")[:16],
                 json.dumps(req.caption_preset) if req.caption_preset else None
             ))
 

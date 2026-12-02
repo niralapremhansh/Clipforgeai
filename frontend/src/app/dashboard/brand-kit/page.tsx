@@ -11,6 +11,10 @@ export default function BrandKitPage() {
   const [secondaryColor, setSecondaryColor] = useState("#EC4899");
   const [fontFamily, setFontFamily] = useState("Inter");
   const [watermarkText, setWatermarkText] = useState("@mychannel");
+  const [watermarkPosition, setWatermarkPosition] = useState("top-right");
+  const [watermarkSize, setWatermarkSize] = useState(28);
+  const [watermarkOpacity, setWatermarkOpacity] = useState(70);
+  const [watermarkColor, setWatermarkColor] = useState("#FFFFFF");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [customFonts, setCustomFonts] = useState<string[]>([]);
@@ -49,6 +53,10 @@ export default function BrandKitPage() {
           setSecondaryColor(res.data.secondary_color || "#EC4899");
           setFontFamily(res.data.font_family || "Inter");
           setWatermarkText(res.data.watermark_text || "@mychannel");
+          setWatermarkPosition(res.data.watermark_position || "top-right");
+          setWatermarkSize(res.data.watermark_size || 28);
+          setWatermarkOpacity(res.data.watermark_opacity ?? 70);
+          setWatermarkColor(res.data.watermark_color || "#FFFFFF");
         }
       } catch (e) {
         console.error("Failed to load brand kit", e);
@@ -67,7 +75,11 @@ export default function BrandKitPage() {
         primary_color: primaryColor,
         secondary_color: secondaryColor,
         font_family: fontFamily,
-        watermark_text: watermarkText
+        watermark_text: watermarkText,
+        watermark_position: watermarkPosition,
+        watermark_size: watermarkSize,
+        watermark_opacity: watermarkOpacity,
+        watermark_color: watermarkColor
       });
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
@@ -177,7 +189,7 @@ export default function BrandKitPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 mb-1.5">Video Watermark Handle</label>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">Video Watermark Handle (Anti-Copy)</label>
               <input
                 type="text"
                 value={watermarkText}
@@ -185,6 +197,66 @@ export default function BrandKitPage() {
                 placeholder="@mychannel"
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 p-2.5 text-xs text-white outline-none focus:border-indigo-500"
               />
+            </div>
+
+            {/* Watermark Adjuster Controls */}
+            <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3">
+              <div className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">
+                Watermark Adjuster
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <label className="space-y-1">
+                  <span className="text-slate-400 block">Position</span>
+                  <select
+                    value={watermarkPosition}
+                    onChange={(e) => setWatermarkPosition(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-2 text-white outline-none"
+                  >
+                    <option value="top-right">Top Right</option>
+                    <option value="top-left">Top Left</option>
+                    <option value="bottom-right">Bottom Right</option>
+                    <option value="bottom-left">Bottom Left</option>
+                    <option value="center">Center</option>
+                  </select>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-slate-400 block">Color</span>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={watermarkColor}
+                      onChange={(e) => setWatermarkColor(e.target.value)}
+                      className="h-9 w-12 rounded-lg bg-slate-900 border border-slate-700 cursor-pointer"
+                    />
+                    <span className="font-mono text-[11px] text-slate-300">{watermarkColor}</span>
+                  </div>
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-slate-400 block">Size: <strong className="text-white">{watermarkSize}px</strong></span>
+                  <input
+                    type="range"
+                    min={16}
+                    max={56}
+                    value={watermarkSize}
+                    onChange={(e) => setWatermarkSize(Number(e.target.value))}
+                    className="w-full accent-indigo-500"
+                  />
+                </label>
+
+                <label className="space-y-1">
+                  <span className="text-slate-400 block">Opacity: <strong className="text-white">{watermarkOpacity}%</strong></span>
+                  <input
+                    type="range"
+                    min={15}
+                    max={100}
+                    value={watermarkOpacity}
+                    onChange={(e) => setWatermarkOpacity(Number(e.target.value))}
+                    className="w-full accent-indigo-500"
+                  />
+                </label>
+              </div>
             </div>
 
             <button
@@ -221,12 +293,32 @@ export default function BrandKitPage() {
                 }}
               />
 
-              {/* Watermark Tag */}
-              <div className="relative z-10 flex justify-end">
-                <span className="text-[10px] font-mono bg-black/60 px-2 py-0.5 rounded text-white border border-slate-800">
+              {/* Watermark Tag positioned dynamically */}
+              <div
+                className={`absolute inset-x-3 top-3 bottom-12 z-20 pointer-events-none flex ${
+                  watermarkPosition === "top-left"
+                    ? "items-start justify-start"
+                    : watermarkPosition === "top-right"
+                    ? "items-start justify-end"
+                    : watermarkPosition === "bottom-left"
+                    ? "items-end justify-start"
+                    : watermarkPosition === "bottom-right"
+                    ? "items-end justify-end"
+                    : "items-center justify-center"
+                }`}
+              >
+                <span
+                  className="font-mono bg-black/50 px-2 py-0.5 rounded border border-slate-700/60"
+                  style={{
+                    color: watermarkColor,
+                    opacity: watermarkOpacity / 100,
+                    fontSize: `${Math.max(9, Math.round(watermarkSize * 0.36))}px`,
+                  }}
+                >
                   {watermarkText || "@brand"}
                 </span>
               </div>
+              <div />
 
               {/* Sample Subtitle Banner */}
               <div className="relative z-10 text-center">

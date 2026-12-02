@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from app.auth import get_current_user
 from app.config import DATA_DIR, settings
 from app.database import get_db, row_to_dict
+from app.services.rate_limiter import check_rate_limit
 from app.services.video_probe import probe_video
 from app.services.url_importer import download_video_from_url
 
@@ -40,6 +41,7 @@ async def upload_video(
     Accepts video upload, validates format and size, probes video metadata with ffprobe,
     and initializes project record.
     """
+    check_rate_limit(f"upload:{current_user['id']}", max_attempts=10, window_seconds=600)
     filename = file.filename or "video.mp4"
     ext = Path(filename).suffix.lower()
     if ext not in settings.ALLOWED_EXTENSIONS:
@@ -82,6 +84,18 @@ async def upload_video(
     initial_status = "transcribing" if auto_transcribe else "uploaded"
 
     with get_db() as db:
+        from app.services.quota_service import enforce_upload_quota
+        try:
+            enforce_upload_quota(
+                db,
+                current_user,
+                added_bytes=int(meta.get("size_bytes") or bytes_written or 0),
+                added_minutes=float(meta.get("duration_seconds") or 0) / 60.0,
+            )
+        except HTTPException:
+            destination_path.unlink(missing_ok=True)
+            raise
+
         db.execute("""
             INSERT INTO projects (
                 id, user_id, title, description, original_filename, file_path,
@@ -119,6 +133,7 @@ async def import_video_url(
     Imports a video file from an external URL with SSRF protection,
     probes media with ffprobe, and initializes project.
     """
+    check_rate_limit(f"import:{current_user['id']}", max_attempts=10, window_seconds=600)
     project_id = str(uuid.uuid4())
     safe_filename = f"{project_id}_imported.mp4"
     user_upload_dir = settings.UPLOAD_PATH / current_user["id"]
@@ -162,6 +177,18 @@ async def import_video_url(
     initial_status = "transcribing" if req.auto_transcribe else "ready"
 
     with get_db() as db:
+        from app.services.quota_service import enforce_upload_quota
+        try:
+            enforce_upload_quota(
+                db,
+                current_user,
+                added_bytes=int(bytes_written or 0),
+                added_minutes=float(meta.get("duration") or meta.get("duration_seconds") or 0) / 60.0,
+            )
+        except HTTPException:
+            destination_path.unlink(missing_ok=True)
+            raise
+
         db.execute(
             """
             INSERT INTO projects (

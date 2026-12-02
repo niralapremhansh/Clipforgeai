@@ -9,12 +9,14 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from app.auth import get_current_user
 from app.database import get_db, row_to_dict
 from app.services.content_assistant import generate_ai_metadata
+from app.services.rate_limiter import check_rate_limit
 
 router = APIRouter(prefix="/assistant", tags=["AI Content Assistant"])
 
 @router.post("/{clip_id}/generate")
 def generate_metadata_for_clip(clip_id: str, current_user: dict[str, Any] = Depends(get_current_user)):
     """Generates viral titles, hooks, SEO descriptions, hashtags, and educational quiz for a clip."""
+    check_rate_limit(f"ai:{current_user['id']}", max_attempts=20, window_seconds=300)
     with get_db() as db:
         row = db.execute("""
             SELECT c.*, p.title AS project_title

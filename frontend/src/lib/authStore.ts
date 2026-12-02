@@ -119,12 +119,16 @@ export function persistData(): void {
  * Seed initial default accounts if not already present.
  */
 function seedDefaultAccounts(): void {
-  // Pre-seed default Administrator
-  if (!usersMap.has("admin@clipforge.ai")) {
+  if (process.env.NODE_ENV === "production" || process.env.ENABLE_DEMO_SEED !== "true") {
+    return;
+  }
+
+  const adminPass = process.env.DEV_DEMO_ADMIN_PASSWORD;
+  if (adminPass && !usersMap.has("admin@clipforge.ai")) {
     usersMap.set("admin@clipforge.ai", {
       id: "admin-master-id-2026",
       email: "admin@clipforge.ai",
-      password: "admin123",
+      password: adminPass,
       full_name: "ClipForge Administrator",
       role: "admin",
       language_pref: "en",
@@ -134,12 +138,12 @@ function seedDefaultAccounts(): void {
     });
   }
 
-  // Pre-seed default Creator
-  if (!usersMap.has("creator@clipforge.ai")) {
+  const creatorPass = process.env.DEV_DEMO_CREATOR_PASSWORD;
+  if (creatorPass && !usersMap.has("creator@clipforge.ai")) {
     usersMap.set("creator@clipforge.ai", {
       id: "creator-default-id-2026",
       email: "creator@clipforge.ai",
-      password: "password123",
+      password: creatorPass,
       full_name: "ClipForge Creator",
       role: "creator",
       language_pref: "en",
@@ -147,29 +151,6 @@ function seedDefaultAccounts(): void {
       minutes_limit: 120,
       created_at: new Date().toISOString(),
     });
-  }
-
-  // Pre-seed primary user email accounts so they can immediately log in
-  const knownEmails = [
-    { email: "premhanshnirala@gmail.com", name: "premhansh nirala" },
-    { email: "premhanshnirala8340@gmail.com", name: "premhansh nirala" },
-    { email: "dk4370141@gmail.com", name: "DK Creator" },
-  ];
-
-  for (const item of knownEmails) {
-    if (!usersMap.has(item.email)) {
-      usersMap.set(item.email, {
-        id: `usr-${item.email.replace(/[^a-zA-Z0-9]/g, "")}-2026`,
-        email: item.email,
-        password: "password123",
-        full_name: item.name,
-        role: "creator",
-        language_pref: "en",
-        storage_limit_mb: 4096,
-        minutes_limit: 300,
-        created_at: new Date().toISOString(),
-      });
-    }
   }
 
   persistData();
@@ -386,7 +367,7 @@ export function upsertUser(user: Partial<UserRecord> & { email: string; password
   const updated: UserRecord = {
     id: existing?.id || user.id || `usr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
     email: cleanEmail,
-    password: user.password || existing?.password || "password123",
+    password: user.password || existing?.password || crypto.randomBytes(24).toString("hex"),
     full_name: user.full_name || existing?.full_name || cleanEmail.split("@")[0],
     role: (user.role as any) || existing?.role || "creator",
     language_pref: user.language_pref || existing?.language_pref || "en",

@@ -109,24 +109,75 @@ def handle_youtube_oauth_callback(
                 ))
 
         from fastapi.responses import RedirectResponse
-        return RedirectResponse(url="http://localhost:3000/dashboard/social?connected=youtube", status_code=303)
+        from app.config import settings as _settings
+        return RedirectResponse(url=f"{_settings.FRONTEND_URL.rstrip('/')}/dashboard/social?connected=youtube", status_code=303)
 
     except Exception as e:
         logger.error(f"YouTube OAuth callback failed: {e}")
         from fastapi.responses import RedirectResponse
-        return RedirectResponse(url=f"http://localhost:3000/dashboard/social?error={str(e)}", status_code=303)
+        from app.config import settings as _settings
+        return RedirectResponse(url=f"{_settings.FRONTEND_URL.rstrip('/')}/dashboard/social?error=youtube_oauth_failed", status_code=303)
 
 @router.get("/accounts")
 def list_connected_accounts(current_user: dict[str, Any] = Depends(get_current_user)):
-    """Lists social accounts connected by the current user."""
+    """Lists social accounts connected by the current user with pacing/automation rules."""
     with get_db() as db:
         rows = db.execute("""
-            SELECT id, platform, account_name, channel_id, profile_picture_url, account_type, is_connected, created_at
+            SELECT id, platform, account_name, channel_id, profile_picture_url, account_type,
+                   is_connected, posting_mode, daily_limit, min_spacing_minutes,
+                   quiet_hours_start, quiet_hours_end, min_viral_score, created_at
             FROM social_accounts
             WHERE user_id = ? AND is_connected = 1
             ORDER BY created_at DESC;
         """, (current_user["id"],)).fetchall()
         return [dict(r) for r in rows]
+
+
+class AccountRulesRequest(BaseModel):
+    posting_mode: Optional[str] = "manual"
+    daily_limit: Optional[int] = 5
+    min_spacing_minutes: Optional[int] = 60
+    quiet_hours_start: Optional[str] = None
+    quiet_hours_end: Optional[str] = None
+    min_viral_score: Optional[int] = 70
+
+
+@router.put("/accounts/{account_id}/rules")
+def update_account_posting_rules(
+    account_id: str,
+    req: AccountRulesRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """Updates per-account posting mode, daily limit, spacing, quiet hours, and minimum viral score."""
+    mode = (req.posting_mode or "manual").lower()
+    if mode not in ("manual", "auto"):
+        raise HTTPException(status_code=400, detail="posting_mode must be 'manual' or 'auto'")
+    daily = max(1, min(50, int(req.daily_limit or 5)))
+    spacing = max(0, min(1440, int(req.min_spacing_minutes or 60)))
+    min_score = max(0, min(100, int(req.min_viral_score or 70)))
+
+    with get_db() as db:
+        row = db.execute("SELECT id FROM social_accounts WHERE id = ? AND user_id = ?", (account_id, current_user["id"])).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Social account not found")
+        db.execute(
+            """
+            UPDATE social_accounts
+            SET posting_mode = ?, daily_limit = ?, min_spacing_minutes = ?,
+                quiet_hours_start = ?, quiet_hours_end = ?, min_viral_score = ?
+            WHERE id = ? AND user_id = ?;
+            """,
+            (mode, daily, spacing, req.quiet_hours_start, req.quiet_hours_end, min_score, account_id, current_user["id"]),
+        )
+        updated = db.execute(
+            """
+            SELECT id, platform, account_name, posting_mode, daily_limit, min_spacing_minutes,
+                   quiet_hours_start, quiet_hours_end, min_viral_score
+            FROM social_accounts WHERE id = ?;
+            """,
+            (account_id,),
+        ).fetchone()
+        return {"success": True, "account": dict(updated)}
 
 @router.delete("/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
 def disconnect_account(account_id: str, current_user: dict[str, Any] = Depends(get_current_user)):

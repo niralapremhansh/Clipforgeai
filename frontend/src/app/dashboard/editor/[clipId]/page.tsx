@@ -1199,10 +1199,10 @@ export default function ClipEditorPage() {
           </div>
         </div>
 
-        {/* 2-Column Editor Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        {/* 2-Column Editor Layout: Left video stays pinned, Right panel scrolls independently */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:items-start">
           {/* Left: Video Preview & Timeline (6 cols) */}
-          <div className="lg:col-span-6 space-y-4">
+          <div className="lg:col-span-6 space-y-4 lg:sticky lg:top-0 lg:max-h-[calc(100vh-8.5rem)] lg:overflow-y-auto lg:pr-1">
             {/* Warning & Auto-Caption Trigger if not yet transcribed */}
             {(!clip.segments || clip.segments.length === 0) ? (
               <div className="p-3.5 rounded-xl border border-amber-500/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs">
@@ -2030,8 +2030,8 @@ export default function ClipEditorPage() {
             </div>
           </div>
 
-          {/* Right: Customization Panels (6 cols) */}
-          <div className="lg:col-span-6 space-y-4">
+          {/* Right: Customization Panels (6 cols - bounded scroll matching video height) */}
+          <div className="lg:col-span-6 space-y-4 lg:h-[calc(100vh-8.5rem)] lg:overflow-y-auto lg:pr-2">
             {/* Tab Selector */}
             <div className="flex items-center rounded-xl border border-slate-800 bg-slate-900 p-1 text-xs overflow-x-auto scrollbar-none gap-1 sm:gap-0">
               <button

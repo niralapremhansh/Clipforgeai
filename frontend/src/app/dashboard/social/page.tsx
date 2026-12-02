@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../../components/DashboardLayout";
 import api from "../../../lib/api";
-import { Share2, Youtube, Instagram, CheckCircle2, AlertCircle, Plus, Trash2, Send, X, ExternalLink, Loader2 } from "lucide-react";
+import { Share2, Youtube, Instagram, CheckCircle2, AlertCircle, Plus, Trash2, Send, X, ExternalLink, Loader2, SlidersHorizontal, Save } from "lucide-react";
 
 type IgConnectionState = "not_connected" | "connecting" | "connected" | "failed";
 
@@ -11,6 +11,40 @@ export default function SocialAccountsPage() {
   const [accounts, setAccounts] = useState<any[]>([]);
   const [oauthConfig, setOauthConfig] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [ruleDraft, setRuleDraft] = useState<any>({});
+  const [savingRule, setSavingRule] = useState(false);
+
+  const openRulesEditor = (acc: any) => {
+    if (editingRuleId === acc.id) {
+      setEditingRuleId(null);
+      return;
+    }
+    setEditingRuleId(acc.id);
+    setRuleDraft({
+      posting_mode: acc.posting_mode || "manual",
+      daily_limit: acc.daily_limit ?? 3,
+      min_spacing_minutes: acc.min_spacing_minutes ?? 180,
+      quiet_hours_start: acc.quiet_hours_start || "00:00",
+      quiet_hours_end: acc.quiet_hours_end || "06:00",
+      min_viral_score: acc.min_viral_score ?? 70
+    });
+  };
+
+  const saveAccountRules = async (accountId: string) => {
+    setSavingRule(true);
+    try {
+      await api.put(`/social/accounts/${accountId}/rules`, ruleDraft);
+      setAccounts((prev) =>
+        prev.map((a) => (a.id === accountId ? { ...a, ...ruleDraft } : a))
+      );
+      setEditingRuleId(null);
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to save posting rules");
+    } finally {
+      setSavingRule(false);
+    }
+  };
 
   // Instagram Unified Login OAuth states
   const [igState, setIgState] = useState<IgConnectionState>("not_connected");
@@ -219,42 +253,150 @@ export default function SocialAccountsPage() {
                 return (
                   <div
                     key={acc.id}
-                    className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 flex items-center justify-between"
+                    className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4"
                   >
-                    <div className="flex items-center gap-3.5">
-                      {isIg && acc.profile_picture_url ? (
-                        <img
-                          src={acc.profile_picture_url}
-                          alt={acc.account_name}
-                          className="h-10 w-10 rounded-xl object-cover border border-pink-500/40"
-                        />
-                      ) : (
-                        <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${
-                          isIg ? "bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 text-white" : "bg-red-600/20 text-red-500"
-                        }`}>
-                          {isIg ? <Instagram className="h-5 w-5" /> : <Youtube className="h-6 w-6" />}
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3.5">
+                        {isIg && acc.profile_picture_url ? (
+                          <img
+                            src={acc.profile_picture_url}
+                            alt={acc.account_name}
+                            className="h-10 w-10 rounded-xl object-cover border border-pink-500/40"
+                          />
+                        ) : (
+                          <div className={`h-10 w-10 rounded-xl flex items-center justify-center ${
+                            isIg ? "bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 text-white" : "bg-red-600/20 text-red-500"
+                          }`}>
+                            {isIg ? <Instagram className="h-5 w-5" /> : <Youtube className="h-6 w-6" />}
+                          </div>
+                        )}
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="text-sm font-bold text-white">{acc.account_name}</h4>
+                            <span className="rounded-full bg-indigo-500/15 border border-indigo-500/30 px-2 py-0.5 text-[10px] font-bold uppercase text-indigo-300">
+                              {acc.posting_mode || "manual"} &bull; max {acc.daily_limit ?? 3}/day &bull; {acc.min_spacing_minutes ?? 180}m gap
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+                            <span className="flex items-center gap-1 text-emerald-400">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              <span>Connected for {isIg ? "Instagram Reels" : "YouTube Shorts"}</span>
+                            </span>
+                            <span>&bull;</span>
+                            <span className="font-mono">{acc.channel_id}</span>
+                          </div>
                         </div>
-                      )}
-                      <div>
-                        <h4 className="text-sm font-bold text-white">{acc.account_name}</h4>
-                        <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                          <span className="flex items-center gap-1 text-emerald-400">
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            <span>Connected for {isIg ? "Instagram Reels" : "YouTube Shorts"}</span>
-                          </span>
-                          <span>&bull;</span>
-                          <span className="font-mono">{acc.channel_id}</span>
-                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openRulesEditor(acc)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-950 text-xs font-semibold text-slate-300 hover:text-white hover:border-indigo-500/50 transition cursor-pointer"
+                          title="Configure Posting Rules & Pacing"
+                        >
+                          <SlidersHorizontal className="h-3.5 w-3.5 text-indigo-400" />
+                          <span>Rules</span>
+                        </button>
+                        <button
+                          onClick={() => handleDisconnect(acc.id, acc.platform)}
+                          className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-slate-800 transition cursor-pointer"
+                          title="Disconnect Channel"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
                       </div>
                     </div>
 
-                    <button
-                      onClick={() => handleDisconnect(acc.id, acc.platform)}
-                      className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-slate-800 transition cursor-pointer"
-                      title="Disconnect Channel"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    {editingRuleId === acc.id && (
+                      <div className="rounded-xl border border-slate-800 bg-slate-950/90 p-4 space-y-3">
+                        <div className="text-xs font-bold text-slate-200">
+                          Per-Account Posting Rules &amp; Anti-Spam Pacing
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                          <label className="space-y-1">
+                            <span className="text-slate-400 block">Mode</span>
+                            <select
+                              value={ruleDraft.posting_mode}
+                              onChange={(e) => setRuleDraft({ ...ruleDraft, posting_mode: e.target.value })}
+                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-white"
+                            >
+                              <option value="manual">Manual Approval</option>
+                              <option value="auto">Auto-Publish</option>
+                            </select>
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-slate-400 block">Daily Limit</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={50}
+                              value={ruleDraft.daily_limit}
+                              onChange={(e) => setRuleDraft({ ...ruleDraft, daily_limit: Number(e.target.value) })}
+                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-white"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-slate-400 block">Min Spacing (min)</span>
+                            <input
+                              type="number"
+                              min={5}
+                              max={1440}
+                              value={ruleDraft.min_spacing_minutes}
+                              onChange={(e) => setRuleDraft({ ...ruleDraft, min_spacing_minutes: Number(e.target.value) })}
+                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-white"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-slate-400 block">Quiet Start (UTC)</span>
+                            <input
+                              type="time"
+                              value={ruleDraft.quiet_hours_start}
+                              onChange={(e) => setRuleDraft({ ...ruleDraft, quiet_hours_start: e.target.value })}
+                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-white"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-slate-400 block">Quiet End (UTC)</span>
+                            <input
+                              type="time"
+                              value={ruleDraft.quiet_hours_end}
+                              onChange={(e) => setRuleDraft({ ...ruleDraft, quiet_hours_end: e.target.value })}
+                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-white"
+                            />
+                          </label>
+                          <label className="space-y-1">
+                            <span className="text-slate-400 block">Min Viral Score</span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={ruleDraft.min_viral_score}
+                              onChange={(e) => setRuleDraft({ ...ruleDraft, min_viral_score: Number(e.target.value) })}
+                              className="w-full rounded-lg border border-slate-800 bg-slate-900 px-2.5 py-1.5 text-white"
+                            />
+                          </label>
+                        </div>
+                        <div className="flex justify-end gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditingRuleId(null)}
+                            className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => saveAccountRules(acc.id)}
+                            disabled={savingRule}
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                          >
+                            <Save className="h-3.5 w-3.5" />
+                            {savingRule ? "Saving..." : "Save Rules"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })}

@@ -1103,3 +1103,201 @@ def get_integrations_health(admin: dict[str, Any] = Depends(get_current_admin)):
             "gemini": {"configured": bool(gemini_key), "model": "gemini-1.5-flash / generative fallback"}
         }
     }
+
+
+# ==========================================
+# 12. ADMIN PAYMENT GATEWAY & RECEIVING ACCOUNT CONTROL
+# ==========================================
+
+class AdminPaymentSettingsRequest(BaseModel):
+    active_gateway: Optional[str] = None
+    youpi_toggle: Optional[bool] = None
+    youpi_api_url: Optional[str] = None
+    youpi_merchant_id: Optional[str] = None
+    youpi_receiving_upi: Optional[str] = None
+    youpi_account_label: Optional[str] = None
+    youpi_merchant_api_key: Optional[str] = None
+    youpi_webhook_secret: Optional[str] = None
+    razorpay_enabled: Optional[bool] = None
+    razorpay_key_id: Optional[str] = None
+    razorpay_key_secret: Optional[str] = None
+    razorpay_account_label: Optional[str] = None
+    razorpay_settlement_bank: Optional[str] = None
+    stripe_enabled: Optional[bool] = None
+
+
+@router.get("/payment-settings")
+def admin_get_payment_settings(admin: dict[str, Any] = Depends(get_current_admin)):
+    """Returns masked payment gateway settings, receiving account info, and recent transactions (Admin Only)."""
+    from app.services.payment_config import get_masked_admin_payment_settings
+    with get_db() as db:
+        return get_masked_admin_payment_settings(db)
+
+
+@router.put("/payment-settings")
+def admin_update_payment_settings(
+    req: AdminPaymentSettingsRequest,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    """Updates payment gateway & receiving account settings (encrypts secrets at rest, Admin Only)."""
+    from app.services.payment_config import get_masked_admin_payment_settings, save_admin_payment_settings
+
+    if req.youpi_api_url and req.youpi_api_url.strip():
+        u = req.youpi_api_url.strip().lower()
+        if not (u.startswith("http://") or u.startswith("https://")):
+            raise HTTPException(status_code=400, detail="YouPI API URL must start with http:// or https://")
+
+    with get_db() as db:
+        save_admin_payment_settings(db, req.model_dump())
+        log_admin_action(
+            admin_id=admin["id"],
+            admin_email=admin["email"],
+            action="update_payment_settings",
+            resource_type="platform_settings",
+            resource_id="payment_gateways",
+            details=f"Updated payment config (active_gateway={req.active_gateway}, receiving_upi={req.youpi_receiving_upi})",
+        )
+        return get_masked_admin_payment_settings(db)
+
+
+class AdminPayoutAccountRequest(BaseModel):
+    gateway: str = "razorpay"
+    label: str
+    account_holder: str = ""
+    bank_name: str = ""
+    destination: str = ""
+    ifsc: str = ""
+    key_id: str = ""
+    key_secret: str = ""
+    enabled: bool = True
+    is_default: bool = False
+
+
+class AdminPayoutAccountPatchRequest(BaseModel):
+    label: Optional[str] = None
+    account_holder: Optional[str] = None
+    bank_name: Optional[str] = None
+    destination: Optional[str] = None
+    ifsc: Optional[str] = None
+    key_id: Optional[str] = None
+    key_secret: Optional[str] = None
+    enabled: Optional[bool] = None
+    is_default: Optional[bool] = None
+
+
+@router.post("/payment-accounts")
+def admin_add_payment_account(
+    req: AdminPayoutAccountRequest,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    """Adds a new Razorpay/YouPI-PG/Stripe receiving/settlement account (Admin Only)."""
+    from app.services.payment_config import add_payout_account, get_masked_admin_payment_settings
+
+    if not req.label.strip():
+        raise HTTPException(status_code=400, detail="Account label is required")
+
+    with get_db() as db:
+        acc = add_payout_account(db, req.model_dump())
+        log_admin_action(
+            admin_id=admin["id"],
+            admin_email=admin["email"],
+            action="add_payout_account",
+            resource_type="platform_settings",
+            resource_id=acc["id"],
+            details=f"Added {acc['gateway']} account '{acc['label']}'",
+        )
+        return {"account": acc, "settings": get_masked_admin_payment_settings(db)}
+
+
+@router.patch("/payment-accounts/{account_id}")
+def admin_update_payment_account(
+    account_id: str,
+    req: AdminPayoutAccountPatchRequest,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    """Toggles enable/disable, sets default active account, or updates details for a payout account."""
+    from app.services.payment_config import get_masked_admin_payment_settings, update_payout_account
+
+    with get_db() as db:
+        acc = update_payout_account(db, account_id, req.model_dump())
+        if not acc:
+            raise HTTPException(status_code=404, detail="Payout account not found")
+        log_admin_action(
+            admin_id=admin["id"],
+            admin_email=admin["email"],
+            action="update_payout_account",
+            resource_type="platform_settings",
+            resource_id=account_id,
+            details=f"Updated {acc['gateway']} account '{acc['label']}' (enabled={acc['enabled']}, default={acc['is_default']})",
+        )
+        return {"account": acc, "settings": get_masked_admin_payment_settings(db)}
+
+
+@router.delete("/payment-accounts/{account_id}")
+def admin_delete_payment_account(
+    account_id: str,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    """Deletes a saved payout account (Admin Only)."""
+    from app.services.payment_config import delete_payout_account, get_masked_admin_payment_settings
+
+    with get_db() as db:
+        ok = delete_payout_account(db, account_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Payout account not found")
+        log_admin_action(
+            admin_id=admin["id"],
+            admin_email=admin["email"],
+            action="delete_payout_account",
+            resource_type="platform_settings",
+            resource_id=account_id,
+            details=f"Deleted payout account {account_id}",
+        )
+        return {"deleted": True, "settings": get_masked_admin_payment_settings(db)}
+
+
+class AdminPlanPricingRequest(BaseModel):
+    price_inr_rupees: int
+    price_usd_dollars: float
+    storage_mb: int
+    minutes_limit: int
+
+
+@router.put("/plans/{plan_id}")
+def admin_update_plan_pricing(
+    plan_id: str,
+    req: AdminPlanPricingRequest,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    """Updates monthly subscription price (INR/USD) and storage/minutes quotas for free/pro/agency."""
+    from app.services.payment_config import update_plan_pricing
+
+    pid = plan_id.strip().lower()
+    if pid not in ("free", "pro", "agency"):
+        raise HTTPException(status_code=400, detail="Plan ID must be free, pro, or agency")
+    if pid == "free" and (req.price_inr_rupees != 0 or req.price_usd_dollars != 0):
+        raise HTTPException(status_code=400, detail="Free plan price must remain 0")
+    if req.price_inr_rupees < 0 or req.price_usd_dollars < 0 or req.storage_mb < 100 or req.minutes_limit < 10:
+        raise HTTPException(status_code=400, detail="Invalid price or quota values")
+
+    amount_inr_paise = int(req.price_inr_rupees) * 100
+    amount_usd_cents = int(round(float(req.price_usd_dollars) * 100))
+
+    with get_db() as db:
+        plans = update_plan_pricing(
+            db,
+            pid,
+            amount_inr=amount_inr_paise,
+            amount_usd=amount_usd_cents,
+            storage_mb=int(req.storage_mb),
+            minutes_limit=int(req.minutes_limit),
+        )
+        log_admin_action(
+            admin_id=admin["id"],
+            admin_email=admin["email"],
+            action="update_plan_pricing",
+            resource_type="subscription_plans",
+            resource_id=pid,
+            details=f"Updated {pid}: INR={req.price_inr_rupees}/mo, USD={req.price_usd_dollars}/mo, storage={req.storage_mb}MB, min={req.minutes_limit}",
+        )
+        return {"success": True, "plan": plans[pid], "plans": plans}

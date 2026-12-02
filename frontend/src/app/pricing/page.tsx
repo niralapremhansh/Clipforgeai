@@ -34,17 +34,37 @@ export default function PricingPage() {
   const [paymentGateway, setPaymentGateway] = useState<"razorpay" | "stripe">("razorpay");
   const [processingPayment, setProcessingPayment] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState<string | null>(null);
+  const [pgConfigData, setPgConfigData] = useState<any>(null);
+  const [paymentsEnabled, setPaymentsEnabled] = useState<boolean>(true);
+  const [livePlans, setLivePlans] = useState<Record<string, any> | null>(null);
 
   useEffect(() => {
+    api.get("/payments/plans")
+      .then((res) => {
+        if (res.data?.plans) setLivePlans(res.data.plans);
+      })
+      .catch(() => {});
+
     const token = typeof window !== "undefined" ? localStorage.getItem("clipforge_token") : null;
     if (token) {
       setIsLoggedIn(true);
       api.get("/payments/subscription")
         .then((res) => setUserSubscription(res.data))
         .catch(() => {});
+      api.get("/payments/config")
+        .then((res) => {
+          setPgConfigData(res.data);
+          setPaymentsEnabled(res.data?.payments_enabled !== false);
+          if (res.data?.active_gateway === "stripe" || (!res.data?.razorpay?.enabled && res.data?.stripe?.enabled)) {
+            setPaymentGateway("stripe");
+          } else {
+            setPaymentGateway("razorpay");
+          }
+        })
+        .catch(() => setPaymentsEnabled(true));
     }
 
-    // Check URL search params for Stripe success return
+    // Check URL search params for Stripe return (always verified server-side)
     if (typeof window !== "undefined") {
       const sp = new URLSearchParams(window.location.search);
       if (sp.get("stripe_success") === "true" && sp.get("plan")) {
@@ -56,6 +76,13 @@ export default function PricingPage() {
             api.get("/payments/subscription").then((s) => setUserSubscription(s.data)).catch(() => {});
           })
           .catch(() => {});
+      } else if (sp.get("plan") && token) {
+        const targetPlanId = sp.get("plan");
+        const matched = plans.find((p) => p.id === targetPlanId && p.id !== "free");
+        if (matched) {
+          setSelectedPlan(matched);
+          setCheckoutModalOpen(true);
+        }
       }
     }
   }, []);
@@ -63,34 +90,34 @@ export default function PricingPage() {
   const plans = [
     {
       id: "free",
-      name: "Free Forever",
+      name: livePlans?.free?.name || "Free Forever",
       priceINR: "₹0",
       priceUSD: "$0",
       period: "forever",
       desc: "Perfect for personal creators and trying out local AI clipping.",
       badge: null,
       features: [
-        "120 minutes local video processing / mo",
+        `${livePlans?.free?.minutes ?? 120} minutes local video processing / mo`,
         "Unlimited 1080p vertical exports (9:16)",
         "Faster-Whisper Hindi & English transcription",
         "Automated word-highlight karaoke subtitles",
         "Manual YouTube Shorts download & upload",
         "1 Brand Kit & Watermark preset",
-        "2 GB Local Storage allocation"
+        `${Math.round(((livePlans?.free?.storage_mb ?? 2048) / 1024) * 10) / 10} GB Local Storage allocation`
       ],
       cta: "Get Started Free",
       highlight: false
     },
     {
       id: "pro",
-      name: "Pro Creator",
-      priceINR: "₹499",
-      priceUSD: "$6",
+      name: livePlans?.pro?.name || "Pro Creator",
+      priceINR: `₹${Math.round((livePlans?.pro?.amount_inr ?? 49900) / 100)}`,
+      priceUSD: `$${(() => { const u = (livePlans?.pro?.amount_usd ?? 600) / 100; return u % 1 === 0 ? u.toFixed(0) : u.toFixed(2); })()}`,
       period: "per month",
       desc: "For active YouTubers, podcasters & growing content creators.",
       badge: "Most Popular",
       features: [
-        "500 minutes processing / mo",
+        `${livePlans?.pro?.minutes ?? 500} minutes processing / mo`,
         "OpenCV Face-aware intelligent vertical tracking",
         "Direct YouTube Shorts & Instagram auto-publishing",
         "Auto B-Roll & Animated Sticker Popups",
@@ -105,21 +132,21 @@ export default function PricingPage() {
     },
     {
       id: "agency",
-      name: "Agency Studio",
-      priceINR: "₹1,499",
-      priceUSD: "$18",
+      name: livePlans?.agency?.name || "Agency Studio",
+      priceINR: `₹${Math.round((livePlans?.agency?.amount_inr ?? 149900) / 100).toLocaleString("en-IN")}`,
+      priceUSD: `$${(() => { const u = (livePlans?.agency?.amount_usd ?? 1800) / 100; return u % 1 === 0 ? u.toFixed(0) : u.toFixed(2); })()}`,
       period: "per month",
       desc: "For video editors, agencies & educators managing multiple channels.",
       badge: "Best Value",
       features: [
-        "2,000 minutes processing / mo",
+        `${livePlans?.agency?.minutes ?? 2000} minutes processing / mo`,
         "Multi-account YouTube & Instagram publishing channels",
         "Multiple brand kits & client workspace profiles",
         "Auto B-Roll, Stickers & SFX Audio layers",
         "Lecture-to-Shorts & Educational MCQ generator",
         "Priority background worker queue concurrency",
         "Full CSV analytics exports",
-        "50 GB Storage allocation",
+        `${Math.round(((livePlans?.agency?.storage_mb ?? 50000) / 1024) * 10) / 10} GB Storage allocation`,
         "Priority email & WhatsApp support"
       ],
       cta: "Upgrade to Studio",
@@ -224,7 +251,7 @@ export default function PricingPage() {
           </h1>
 
           <p className="mt-6 text-lg text-slate-400 max-w-2xl mx-auto">
-            Traditional video agencies charge ₹500–₹1,500 per short clip. ClipForge AI lets you generate dozens of shorts for ₹0 to ₹499/month.
+            Traditional video agencies charge ₹500–₹1,500 per short clip. ClipForge AI lets you generate dozens of shorts starting at ₹{Math.round((livePlans?.pro?.amount_inr ?? 49900) / 100)}/month.
           </p>
 
           {userSubscription && (
@@ -325,6 +352,8 @@ export default function PricingPage() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 space-y-6 shadow-2xl relative">
             <button
+              type="button"
+              aria-label="Close checkout modal"
               onClick={() => setCheckoutModalOpen(false)}
               className="absolute top-4 right-4 text-slate-400 hover:text-white"
             >
@@ -342,40 +371,46 @@ export default function PricingPage() {
               </p>
             </div>
 
-            {/* Gateway Selection */}
-            <div className="space-y-2">
-              <label className="text-xs font-semibold text-slate-300 block">Select Payment Gateway</label>
-              <div className="grid grid-cols-2 gap-3">
+            {/* Gateway Selector (Razorpay & Stripe) */}
+            <div className="grid grid-cols-1 gap-2.5 text-xs">
+              {pgConfigData?.razorpay?.enabled !== false && (
                 <button
                   type="button"
                   onClick={() => setPaymentGateway("razorpay")}
-                  className={`p-3 rounded-xl border text-left transition flex flex-col gap-1 ${
+                  className={`rounded-xl border p-3.5 flex items-center justify-between text-left transition ${
                     paymentGateway === "razorpay"
-                      ? "border-indigo-500 bg-indigo-600/10 text-white"
-                      : "border-slate-800 bg-slate-950 text-slate-400 hover:text-white"
+                      ? "border-indigo-500 bg-indigo-500/15"
+                      : "border-slate-800 bg-slate-950 hover:border-slate-700"
                   }`}
                 >
-                  <span className="text-xs font-bold flex items-center gap-1.5">
-                    🇮🇳 Razorpay
+                  <div>
+                    <div className="font-bold text-white">⚡ Razorpay Instant Checkout</div>
+                    <div className="text-[11px] text-indigo-300">UPI, Cards, Netbanking &bull; Instant Verification</div>
+                  </div>
+                  <span className="rounded-full bg-indigo-500/20 border border-indigo-500/40 px-2.5 py-0.5 text-[10px] font-bold text-indigo-300 uppercase">
+                    INR / UPI
                   </span>
-                  <span className="text-[10px] text-slate-400">UPI, GPay, Paytm, Cards</span>
                 </button>
-
+              )}
+              {pgConfigData?.stripe?.enabled && (
                 <button
                   type="button"
                   onClick={() => setPaymentGateway("stripe")}
-                  className={`p-3 rounded-xl border text-left transition flex flex-col gap-1 ${
+                  className={`rounded-xl border p-3.5 flex items-center justify-between text-left transition ${
                     paymentGateway === "stripe"
-                      ? "border-pink-500 bg-pink-600/10 text-white"
-                      : "border-slate-800 bg-slate-950 text-slate-400 hover:text-white"
+                      ? "border-pink-500 bg-pink-500/15"
+                      : "border-slate-800 bg-slate-950 hover:border-slate-700"
                   }`}
                 >
-                  <span className="text-xs font-bold flex items-center gap-1.5">
-                    🌐 Stripe
+                  <div>
+                    <div className="font-bold text-white">💳 Stripe Global Checkout</div>
+                    <div className="text-[11px] text-pink-300">International Credit / Debit Cards</div>
+                  </div>
+                  <span className="rounded-full bg-pink-500/20 border border-pink-500/40 px-2.5 py-0.5 text-[10px] font-bold text-pink-300 uppercase">
+                    USD
                   </span>
-                  <span className="text-[10px] text-slate-400">Global Visa, Mastercard</span>
                 </button>
-              </div>
+              )}
             </div>
 
             {/* Plan Highlights */}

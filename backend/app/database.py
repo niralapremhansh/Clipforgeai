@@ -391,6 +391,31 @@ def init_db():
         updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS niche_playbooks (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        niche_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        playbook_text TEXT NOT NULL,
+        trend_keywords_json TEXT,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(user_id, niche_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS stream_sources (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        platform TEXT NOT NULL,
+        channel_url TEXT NOT NULL,
+        niche_id TEXT DEFAULT 'gaming',
+        status TEXT DEFAULT 'watching',
+        last_checked_at TIMESTAMP,
+        last_clip_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     -- Performance Indexes
     CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id);
     CREATE INDEX IF NOT EXISTS idx_clips_project ON clips(project_id);
@@ -419,6 +444,10 @@ def init_db():
             cur.execute("ALTER TABLE clips ADD COLUMN edit_timeline_json TEXT")
         if "clip_type" not in existing_cols:
             cur.execute("ALTER TABLE clips ADD COLUMN clip_type TEXT DEFAULT 'viral_hook'")
+        if "review_status" not in existing_cols:
+            cur.execute("ALTER TABLE clips ADD COLUMN review_status TEXT DEFAULT 'pending'")
+        if "reaction_text" not in existing_cols:
+            cur.execute("ALTER TABLE clips ADD COLUMN reaction_text TEXT")
 
         # Safe migrations for users schema evolution
         cur.execute("PRAGMA table_info(users)")
@@ -437,14 +466,53 @@ def init_db():
             cur.execute("ALTER TABLE social_accounts ADD COLUMN profile_picture_url TEXT")
         if "account_type" not in existing_social_cols:
             cur.execute("ALTER TABLE social_accounts ADD COLUMN account_type TEXT")
+        if "posting_mode" not in existing_social_cols:
+            cur.execute("ALTER TABLE social_accounts ADD COLUMN posting_mode TEXT DEFAULT 'manual'")
+        if "daily_limit" not in existing_social_cols:
+            cur.execute("ALTER TABLE social_accounts ADD COLUMN daily_limit INTEGER DEFAULT 5")
+        if "min_spacing_minutes" not in existing_social_cols:
+            cur.execute("ALTER TABLE social_accounts ADD COLUMN min_spacing_minutes INTEGER DEFAULT 60")
+        if "quiet_hours_start" not in existing_social_cols:
+            cur.execute("ALTER TABLE social_accounts ADD COLUMN quiet_hours_start TEXT")
+        if "quiet_hours_end" not in existing_social_cols:
+            cur.execute("ALTER TABLE social_accounts ADD COLUMN quiet_hours_end TEXT")
+        if "min_viral_score" not in existing_social_cols:
+            cur.execute("ALTER TABLE social_accounts ADD COLUMN min_viral_score INTEGER DEFAULT 70")
         if "last_login_at" not in existing_user_cols:
             cur.execute("ALTER TABLE users ADD COLUMN last_login_at TIMESTAMP")
+        if "last_active_at" not in existing_user_cols:
+            cur.execute("ALTER TABLE users ADD COLUMN last_active_at TIMESTAMP")
         if "last_login_ip" not in existing_user_cols:
             cur.execute("ALTER TABLE users ADD COLUMN last_login_ip TEXT")
         if "registration_source" not in existing_user_cols:
             cur.execute("ALTER TABLE users ADD COLUMN registration_source TEXT DEFAULT 'direct'")
         if "is_verified" not in existing_user_cols:
             cur.execute("ALTER TABLE users ADD COLUMN is_verified INTEGER DEFAULT 1")
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS revoked_tokens (
+                token_hash TEXT PRIMARY KEY,
+                expires_at INTEGER NOT NULL,
+                revoked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS rate_limits (
+                bucket_key TEXT NOT NULL,
+                hit_at REAL NOT NULL
+            );
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_rate_limits_key_time ON rate_limits (bucket_key, hit_at);")
+
+        existing_bk_cols = {row[1] for row in cur.execute("PRAGMA table_info(brand_kits)").fetchall()}
+        if "watermark_position" not in existing_bk_cols:
+            cur.execute("ALTER TABLE brand_kits ADD COLUMN watermark_position TEXT DEFAULT 'top-right'")
+        if "watermark_size" not in existing_bk_cols:
+            cur.execute("ALTER TABLE brand_kits ADD COLUMN watermark_size INTEGER DEFAULT 28")
+        if "watermark_opacity" not in existing_bk_cols:
+            cur.execute("ALTER TABLE brand_kits ADD COLUMN watermark_opacity INTEGER DEFAULT 70")
+        if "watermark_color" not in existing_bk_cols:
+            cur.execute("ALTER TABLE brand_kits ADD COLUMN watermark_color TEXT DEFAULT '#FFFFFF'")
     except Exception as e:
         logger.warning(f"Schema migration warning for clips/users tables: {e}")
 
@@ -498,42 +566,47 @@ def init_db():
     except Exception as e:
         logger.warning(f"Plan/Settings seeding warning: {e}")
 
-    # Seed default demo accounts (creator & admin) if not present
-    try:
-        cur = conn.cursor()
-        creator_exists = cur.execute("SELECT id FROM users WHERE email = 'creator@clipforge.ai'").fetchone()
-        if not creator_exists:
-            import hashlib
-            import os
-            salt = os.urandom(16)
-            derived = hashlib.pbkdf2_hmac("sha256", "password123".encode("utf-8"), salt, 20_000)
-            hashed_creator = f"{salt.hex()}:{derived.hex()}"
-            cur.execute("""
-                INSERT OR IGNORE INTO users (id, email, hashed_password, full_name, role, language_pref, storage_limit_mb, minutes_limit)
-                VALUES ('user-demo-creator-001', 'creator@clipforge.ai', ?, 'Demo Creator', 'creator', 'en', 2048, 120);
-            """, (hashed_creator,))
-            cur.execute("""
-                INSERT OR IGNORE INTO brand_kits (id, user_id, brand_name, primary_color, secondary_color, font_family)
-                VALUES ('brand-demo-creator-001', 'user-demo-creator-001', "Demo Creator's Brand", '#6366F1', '#EC4899', 'Inter');
-            """)
+    # Seed default demo accounts ONLY in non-production environments when explicitly enabled
+    import os as _os
+    if (
+        _os.getenv("ENVIRONMENT", "development").lower() != "production"
+        and _os.getenv("ENABLE_DEMO_SEED", "true").lower() == "true"
+    ):
+        try:
+            cur = conn.cursor()
+            creator_exists = cur.execute("SELECT id FROM users WHERE email = 'creator@clipforge.ai'").fetchone()
+            if not creator_exists:
+                import hashlib
+                salt = _os.urandom(16)
+                dev_creator_pw = _os.getenv("DEV_DEMO_CREATOR_PASSWORD", "password123")
+                derived = hashlib.pbkdf2_hmac("sha256", dev_creator_pw.encode("utf-8"), salt, 20_000)
+                hashed_creator = f"{salt.hex()}:{derived.hex()}"
+                cur.execute("""
+                    INSERT OR IGNORE INTO users (id, email, hashed_password, full_name, role, language_pref, storage_limit_mb, minutes_limit)
+                    VALUES ('user-demo-creator-001', 'creator@clipforge.ai', ?, 'Demo Creator', 'creator', 'en', 2048, 120);
+                """, (hashed_creator,))
+                cur.execute("""
+                    INSERT OR IGNORE INTO brand_kits (id, user_id, brand_name, primary_color, secondary_color, font_family)
+                    VALUES ('brand-demo-creator-001', 'user-demo-creator-001', "Demo Creator's Brand", '#6366F1', '#EC4899', 'Inter');
+                """)
 
-        admin_exists = cur.execute("SELECT id FROM users WHERE email = 'admin@clipforge.ai'").fetchone()
-        if not admin_exists:
-            import hashlib
-            import os
-            salt = os.urandom(16)
-            derived = hashlib.pbkdf2_hmac("sha256", "admin123".encode("utf-8"), salt, 20_000)
-            hashed_admin = f"{salt.hex()}:{derived.hex()}"
-            cur.execute("""
-                INSERT OR IGNORE INTO users (id, email, hashed_password, full_name, role, language_pref, storage_limit_mb, minutes_limit)
-                VALUES ('user-demo-admin-001', 'admin@clipforge.ai', ?, 'System Admin', 'admin', 'en', 10240, 600);
-            """, (hashed_admin,))
-            cur.execute("""
-                INSERT OR IGNORE INTO brand_kits (id, user_id, brand_name, primary_color, secondary_color, font_family)
-                VALUES ('brand-demo-admin-001', 'user-demo-admin-001', 'ClipForge AI Admin', '#8B5CF6', '#3B82F6', 'Inter');
-            """)
-    except Exception as e:
-        logger.warning(f"Demo account seeding warning: {e}")
+            admin_exists = cur.execute("SELECT id FROM users WHERE email = 'admin@clipforge.ai'").fetchone()
+            if not admin_exists:
+                import hashlib
+                salt = _os.urandom(16)
+                dev_admin_pw = _os.getenv("DEV_DEMO_ADMIN_PASSWORD", "admin123")
+                derived = hashlib.pbkdf2_hmac("sha256", dev_admin_pw.encode("utf-8"), salt, 20_000)
+                hashed_admin = f"{salt.hex()}:{derived.hex()}"
+                cur.execute("""
+                    INSERT OR IGNORE INTO users (id, email, hashed_password, full_name, role, language_pref, storage_limit_mb, minutes_limit)
+                    VALUES ('user-demo-admin-001', 'admin@clipforge.ai', ?, 'System Admin', 'admin', 'en', 10240, 600);
+                """, (hashed_admin,))
+                cur.execute("""
+                    INSERT OR IGNORE INTO brand_kits (id, user_id, brand_name, primary_color, secondary_color, font_family)
+                    VALUES ('brand-demo-admin-001', 'user-demo-admin-001', 'ClipForge AI Admin', '#8B5CF6', '#3B82F6', 'Inter');
+                """)
+        except Exception as e:
+            logger.warning(f"Demo account seeding warning: {e}")
 
     conn.commit()
 

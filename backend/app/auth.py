@@ -9,6 +9,7 @@ import hmac
 import os
 import json
 import base64
+import secrets
 import time
 from typing import Any, Optional
 from fastapi import Depends, HTTPException, Security, status
@@ -43,6 +44,7 @@ def create_access_token(data: dict[str, Any], expires_delta_minutes: Optional[in
     exp = int(time.time()) + (expire_minutes * 60)
     to_encode["exp"] = exp
     to_encode["iat"] = int(time.time())
+    to_encode["jti"] = secrets.token_hex(8)
 
     header = {"alg": "HS256", "typ": "JWT"}
     header_b64 = base64.urlsafe_b64encode(json.dumps(header).encode()).rstrip(b"=").decode()
@@ -52,12 +54,30 @@ def create_access_token(data: dict[str, Any], expires_delta_minutes: Optional[in
     sig_b64 = base64.urlsafe_b64encode(signature).rstrip(b"=").decode()
     return f"{header_b64}.{payload_b64}.{sig_b64}"
 
+def _token_sha256(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def revoke_access_token(token: str, expires_at: int | None = None) -> None:
+    """Persists a revoked token hash so logged-out JWTs cannot be reused."""
+    exp_val = int(expires_at or (time.time() + settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60))
+    with get_db() as db:
+        db.execute(
+            "INSERT OR REPLACE INTO revoked_tokens (token_hash, expires_at) VALUES (?, ?)",
+            (_token_sha256(token), exp_val),
+        )
+
+
 def decode_access_token(token: str) -> dict[str, Any]:
-    """Decodes and validates the signature and expiration of an access token."""
+    """Decodes and validates the signature, algorithm, revocation, and expiration of an access token."""
     try:
         parts = token.split(".")
         if len(parts) == 3:
             header_b64, payload_b64, sig_b64 = parts
+            header_padding = b"=" * (-len(header_b64) % 4)
+            header = json.loads(base64.urlsafe_b64decode(header_b64.encode() + header_padding).decode())
+            if not isinstance(header, dict) or header.get("alg") != "HS256":
+                raise ValueError("Unsupported or 'none' JWT algorithm")
             signature_base = f"{header_b64}.{payload_b64}".encode()
             expected_sig = hmac.new(settings.JWT_SECRET.encode(), signature_base, hashlib.sha256).digest()
             sig_padding = b"=" * (-len(sig_b64) % 4)
@@ -84,6 +104,14 @@ def decode_access_token(token: str) -> dict[str, Any]:
         exp_sec = exp / 1000.0 if exp > 10000000000 else exp
         if exp_sec and exp_sec < time.time():
             raise ValueError("Token expired")
+
+        with get_db() as db:
+            revoked = db.execute(
+                "SELECT 1 FROM revoked_tokens WHERE token_hash = ?",
+                (_token_sha256(token),),
+            ).fetchone()
+            if revoked:
+                raise ValueError("Token has been revoked")
             
         return payload
     except Exception as e:
@@ -108,7 +136,7 @@ def get_current_user(credentials: Optional[HTTPAuthorizationCredentials] = Secur
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject")
     
     with get_db() as db:
-        user_row = db.execute("SELECT id, email, full_name, role, language_pref, storage_limit_mb, minutes_limit FROM users WHERE id = ?", (user_id,)).fetchone()
+        user_row = db.execute("SELECT id, email, full_name, role, subscription_tier, language_pref, storage_limit_mb, minutes_limit FROM users WHERE id = ?", (user_id,)).fetchone()
         if not user_row:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User account not found")
         return dict(user_row)

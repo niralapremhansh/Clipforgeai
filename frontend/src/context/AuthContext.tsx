@@ -213,6 +213,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const logout = () => {
+    api.post("/auth/logout").catch(() => {});
     setToken(null);
     setUser(null);
     localStorage.removeItem("clipforge_token");

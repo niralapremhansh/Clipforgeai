@@ -52,10 +52,38 @@ api.interceptors.request.use((config) => {
 // Module-level guard to prevent multiple duplicate redirects on concurrent 401 responses
 let isRedirecting = false;
 
-// Handle 401 Unauthorized globally
+// Handle transient Network Errors (e.g. Next.js dev cold-compile) and 401 Unauthorized globally
 api.interceptors.response.use(
-  (response) => response,
-  (error) => {
+  (response) => {
+    if (typeof window !== "undefined") {
+      const method = String(response.config?.method || "get").toLowerCase();
+      const url = String(response.config?.url || "");
+      if (
+        ["post", "put", "patch", "delete"].includes(method) &&
+        (url.includes("/projects") || url.includes("/clips") || url.includes("/render"))
+      ) {
+        try {
+          sessionStorage.removeItem("clipforge_usage_cache");
+          window.dispatchEvent(new Event("clipforge:usage-updated"));
+        } catch {}
+      }
+    }
+    return response;
+  },
+  async (error) => {
+    const config = error.config as any;
+    if (
+      !error.response &&
+      (error.code === "ERR_NETWORK" || error.message === "Network Error") &&
+      config &&
+      !config.__retried &&
+      String(config.method || "get").toLowerCase() === "get"
+    ) {
+      config.__retried = true;
+      await new Promise((r) => setTimeout(r, 400));
+      return api(config);
+    }
+
     if (error.response?.status === 401 && typeof window !== "undefined") {
       const path = window.location.pathname;
 

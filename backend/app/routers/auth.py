@@ -5,42 +5,61 @@ ClipForge AI - Authentication & Profile Router
 import uuid
 import re
 import os
+import shutil
 import time
 import secrets
 import logging
-from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any, Optional
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request, Security, status
+from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel, field_validator
-from app.auth import create_access_token, get_current_user, hash_password, verify_password
+from app.auth import (
+    create_access_token,
+    get_current_user,
+    hash_password,
+    revoke_access_token,
+    security,
+    verify_password,
+)
+from app.config import settings
 from app.database import get_db, row_to_dict
 from app.services.email_service import send_otp_email
+from app.services.rate_limiter import check_rate_limit as _check_rate_limit, clear_rate_limit as _clear_rate_limit, get_trusted_client_ip
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-# Sliding-window rate limiter to prevent brute-force & OTP/reset spam
-_rate_buckets: dict[str, list[float]] = defaultdict(list)
 
-def _check_rate_limit(key: str, max_attempts: int, window_seconds: int) -> None:
-    now = time.time()
-    recent = [t for t in _rate_buckets[key] if now - t < window_seconds]
-    _rate_buckets[key] = recent
-    if len(recent) >= max_attempts:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many attempts. Please wait a few minutes before trying again."
+def _verify_bot_protection(turnstile_token: Optional[str], honeypot: Optional[str], client_ip: str) -> None:
+    """Blocks automated form bots via honeypot and Cloudflare Turnstile (when configured)."""
+    if honeypot and honeypot.strip():
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Bot submission rejected")
+    secret = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+    if not secret:
+        return
+    if not turnstile_token:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="CAPTCHA verification required")
+    try:
+        resp = httpx.post(
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            data={"secret": secret, "response": turnstile_token, "remoteip": client_ip},
+            timeout=5.0,
         )
-    _rate_buckets[key].append(now)
-
-def _clear_rate_limit(key: str) -> None:
-    _rate_buckets.pop(key, None)
+        if not resp.json().get("success"):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="CAPTCHA verification failed")
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="CAPTCHA service unavailable")
 
 class SendOtpRequest(BaseModel):
     email: str
     user_name: Optional[str] = "Creator"
+    cf_turnstile_token: Optional[str] = None
+    website: Optional[str] = None  # Honeypot field
 
     @field_validator("email")
     @classmethod
@@ -125,8 +144,9 @@ def send_otp(req: SendOtpRequest, request: Request):
     Generates a secure 6-digit OTP code, saves it to the database with a 10-minute expiry,
     and dispatches a branded interactive HTML email via Gmail SMTP.
     """
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = get_trusted_client_ip(request)
     clean_email = req.email.lower()
+    _verify_bot_protection(req.cf_turnstile_token, req.website, client_ip)
     _check_rate_limit(f"otp:{client_ip}:{clean_email}", max_attempts=5, window_seconds=600)
 
     # Deduplicate rapid double-clicks within 15 seconds
@@ -506,28 +526,56 @@ def update_profile(req: UpdateProfileRequest, current_user: dict[str, Any] = Dep
         updated_row = db.execute("SELECT id, email, full_name, role, language_pref, storage_limit_mb, minutes_limit FROM users WHERE id = ?", (current_user["id"],)).fetchone()
         return dict(updated_row)
 
+@router.post("/logout")
+def logout_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """Revokes the current JWT token server-side so it cannot be reused."""
+    if credentials and credentials.credentials:
+        revoke_access_token(credentials.credentials)
+    return {"success": True, "message": "Logged out and token revoked"}
+
+
+@router.delete("/me")
+def delete_my_account(
+    credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """Permanently deletes the authenticated user's account, database records, and media files."""
+    uid = current_user["id"]
+    with get_db() as db:
+        for table in [
+            "niche_playbooks",
+            "stream_sources",
+            "scheduled_posts",
+            "social_accounts",
+            "clips",
+            "projects",
+            "brand_kits",
+            "api_keys",
+            "transactions",
+            "chat_messages",
+        ]:
+            try:
+                db.execute(f"DELETE FROM {table} WHERE user_id = ?", (uid,))
+            except Exception:
+                pass
+        db.execute("DELETE FROM users WHERE id = ?", (uid,))
+
+    for folder in [settings.UPLOAD_PATH / uid, settings.CLIPS_PATH / uid, settings.THUMBNAILS_PATH / uid]:
+        if folder.exists():
+            shutil.rmtree(folder, ignore_errors=True)
+
+    if credentials and credentials.credentials:
+        revoke_access_token(credentials.credentials)
+
+    return {"success": True, "message": "Account and all associated data permanently deleted."}
+
+
 @router.get("/usage")
 def get_user_usage(current_user: dict[str, Any] = Depends(get_current_user)):
-    """Returns storage quota, processing minutes, and exported clips count."""
+    """Returns live storage quota, processing minutes, plan tier, and exported clips count."""
+    from app.services.quota_service import get_user_usage_and_limits
     with get_db() as db:
-        # Calculate total storage used across user's uploaded videos and rendered clips
-        proj_bytes = db.execute("SELECT COALESCE(SUM(file_size_bytes), 0) FROM projects WHERE user_id = ?", (current_user["id"],)).fetchone()[0]
-        clip_bytes = db.execute("SELECT COALESCE(SUM(rendered_file_size), 0) FROM clips WHERE user_id = ?", (current_user["id"],)).fetchone()[0]
-        total_bytes = proj_bytes + clip_bytes
-
-        total_minutes = db.execute("SELECT COALESCE(SUM(duration_seconds), 0) / 60.0 FROM projects WHERE user_id = ?", (current_user["id"],)).fetchone()[0]
-        clips_count = db.execute("SELECT COUNT(*) FROM clips WHERE user_id = ? AND status = 'ready'", (current_user["id"],)).fetchone()[0]
-
-        storage_mb_used = round(total_bytes / (1024 * 1024), 2)
-        storage_limit_mb = current_user.get("storage_limit_mb", 2048)
-        minutes_limit = current_user.get("minutes_limit", 120)
-
-        return {
-            "storage_mb_used": storage_mb_used,
-            "storage_limit_mb": storage_limit_mb,
-            "storage_percentage": round((storage_mb_used / storage_limit_mb) * 100, 1) if storage_limit_mb else 0,
-            "minutes_processed": round(total_minutes, 1),
-            "minutes_limit": minutes_limit,
-            "minutes_percentage": round((total_minutes / minutes_limit) * 100, 1) if minutes_limit else 0,
-            "clips_exported": clips_count
-        }
+        return get_user_usage_and_limits(db, current_user)

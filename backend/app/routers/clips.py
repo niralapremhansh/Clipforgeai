@@ -342,7 +342,9 @@ def list_all_user_clips(current_user: dict[str, Any] = Depends(get_current_user)
     """
     with get_db() as db:
         rows = db.execute("""
-            SELECT c.*, p.title AS project_title, p.file_path AS source_video_path
+            SELECT c.*, p.title AS project_title, p.file_path AS source_video_path,
+                   EXISTS(SELECT 1 FROM scheduled_posts sp WHERE sp.clip_id = c.id AND sp.status = 'published') AS is_published,
+                   EXISTS(SELECT 1 FROM scheduled_posts sp WHERE sp.clip_id = c.id AND sp.status = 'scheduled') AS is_scheduled
             FROM clips c
             JOIN projects p ON c.project_id = p.id
             WHERE c.user_id = ?
@@ -767,6 +769,45 @@ def update_clip(
 
         res["segments"] = clip_segments
         return res
+
+
+class ReviewClipRequest(BaseModel):
+    review_status: str  # "approved" | "rejected" | "pending"
+    title: Optional[str] = None
+    reaction_text: Optional[str] = None
+
+
+@router.patch("/clip/{clip_id}/review")
+def review_clip_status(
+    clip_id: str,
+    req: ReviewClipRequest,
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """Updates clip review status (approved/rejected/pending) and optional title/reaction for Swipe Review Feed."""
+    status_val = req.review_status.strip().lower()
+    if status_val not in ("approved", "rejected", "pending"):
+        raise HTTPException(status_code=400, detail="review_status must be approved, rejected, or pending")
+
+    with get_db() as db:
+        row = db.execute("SELECT id, user_id FROM clips WHERE id = ?", (clip_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Clip not found")
+        if row["user_id"] != current_user["id"]:
+            raise HTTPException(status_code=403, detail="Access denied")
+
+        updates = ["review_status = ?"]
+        params: list[Any] = [status_val]
+        if req.title is not None and req.title.strip():
+            updates.append("title = ?")
+            params.append(req.title.strip())
+        if req.reaction_text is not None:
+            updates.append("reaction_text = ?")
+            params.append(req.reaction_text.strip()[:40])
+
+        params.append(clip_id)
+        db.execute(f"UPDATE clips SET {', '.join(updates)}, updated_at = CURRENT_TIMESTAMP WHERE id = ?", params)
+        updated = db.execute("SELECT id, title, review_status, reaction_text FROM clips WHERE id = ?", (clip_id,)).fetchone()
+        return {"success": True, **dict(updated)}
 
 @router.post("/clip/{clip_id}/resync-transcript")
 def resync_clip_transcript(

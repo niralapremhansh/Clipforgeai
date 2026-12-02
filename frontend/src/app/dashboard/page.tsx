@@ -206,14 +206,14 @@ export default function DashboardOverviewPage() {
                   <Link
                     key={p.id}
                     href={`/dashboard/projects/${p.id}`}
-                    className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5 hover:border-indigo-500/40 hover:bg-slate-950 transition"
+                    className="flex items-center justify-between gap-2 min-w-0 rounded-xl border border-slate-800/80 bg-slate-950/60 p-3.5 hover:border-indigo-500/40 hover:bg-slate-950 transition"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className="h-9 w-9 rounded-lg bg-indigo-950 border border-indigo-800/50 flex items-center justify-center text-indigo-400">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="h-9 w-9 shrink-0 rounded-lg bg-indigo-950 border border-indigo-800/50 flex items-center justify-center text-indigo-400">
                         <Play className="h-4 w-4" />
                       </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-white truncate max-w-xs">{p.title}</h4>
+                      <div className="min-w-0 flex-1">
+                        <h4 className="text-xs font-bold text-white truncate">{p.title}</h4>
                         <div className="flex items-center gap-2 text-[11px] text-slate-400 mt-0.5">
                           <span>{p.duration_seconds ? `${Math.round(p.duration_seconds)}s` : "-"}</span>
                           <span>&bull;</span>

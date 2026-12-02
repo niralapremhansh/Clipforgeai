@@ -6,6 +6,13 @@ export const metadata: Metadata = {
   title: "ClipForge AI | Turn Long Videos Into Viral Shorts In 60 Seconds",
   description: "Affordable AI-powered video repurposing SaaS inspired by ScaleReach.ai. Automatic highlight detection, animated subtitles, smart vertical reframing, and persistent social media scheduling for YouTube Shorts, Reels, and TikTok.",
   keywords: "ai video clipping, scalereach, youtube shorts, instagram reels, tiktok, video repurposing, captions, subtitles, speech to text, video editor",
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: "ClipForge AI | Turn Long Videos Into Viral Shorts In 60 Seconds",
+    description: "Automatic highlight detection, animated subtitles, smart vertical reframing, and social scheduling.",
+    type: "website",
+  },
 };
 
 export default function RootLayout({

@@ -1,0 +1,4 @@
+Contact: mailto:security@clipforge.ai
+Preferred-Languages: en, hi
+Canonical: https://clipforge.ai/.well-known/security.txt
+Expires: 2027-11-30T00:00:00.000Z

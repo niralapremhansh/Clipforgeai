@@ -398,15 +398,34 @@ def calculate_viral_score(
     hook_retention_pct = round(min(98.0, 78.0 + (hook_score / 30.0) * 19.0), 1)
     avg_view_duration_pct = round(min(94.0, 58.0 + (total_score / 100.0) * 34.0), 1)
 
+    # Operator Clipper 9-Dimension Viral Breakdown + Short On-Screen Reaction Text
+    full_txt = " ".join(s.get("text", "") for s in candidate_segments).lower()
+    has_laugh = any(w in full_txt for w in ("haha", "lol", "funny", "laugh", "bro", "pagal", "crazy"))
+    has_surprise = any(w in full_txt for w in ("wait", "what", "shocking", "never", "secret", "kya", "sach"))
+    nine_dimensions = {
+        "hook": round((hook_score / 30) * 100),
+        "emotion": min(99, round((payoff_score / 25) * 90 + (8 if has_surprise else 0))),
+        "surprise": min(99, round(62 + (22 if has_surprise else 6) + (hook_score / 3))),
+        "humor": min(99, round(58 + (28 if has_laugh else 8))),
+        "clarity": round((pacing_score / 15) * 95),
+        "payoff": round((payoff_score / 25) * 100),
+        "talkability": round((dialogue_score / 15) * 96),
+        "shareability": min(99, round(total_score * 0.96)),
+        "rewatch": round((duration_score / 15) * 94),
+    }
+    reaction_text = "*LAUGHS*" if has_laugh else ("WAIT WHAT" if has_surprise else ("FACTS" if total_score >= 82 else "WATCH THIS"))
+
     return {
         "total_score": total_score,
         "grade": grade,
+        "reaction_text": reaction_text,
         "breakdown": {
             "hook_strength": {"score": hook_score, "max": 30, "desc": hook_desc, "pct": round((hook_score / 30) * 100)},
             "punchline_and_payoff": {"score": payoff_score, "max": 25, "desc": payoff_desc, "pct": round((payoff_score / 25) * 100)},
             "pacing_and_density": {"score": pacing_score, "max": 15, "desc": pacing_desc, "pct": round((pacing_score / 15) * 100)},
             "dialogue_and_contrast": {"score": dialogue_score, "max": 15, "desc": dialogue_desc, "pct": round((dialogue_score / 15) * 100)},
-            "platform_duration_fit": {"score": duration_score, "max": 15, "desc": duration_desc, "pct": round((duration_score / 15) * 100)}
+            "platform_duration_fit": {"score": duration_score, "max": 15, "desc": duration_desc, "pct": round((duration_score / 15) * 100)},
+            "nine_dimensions": nine_dimensions,
         },
         "retention_curve": retention_curve,
         "assessment": {

@@ -28,7 +28,9 @@ def process_due_posts():
         try:
             cursor = conn.execute("""
                 SELECT sp.*, sa.access_token, sa.refresh_token, sa.token_expires_at,
-                       sa.channel_id, c.rendered_file_path, c.title AS clip_title
+                       sa.channel_id, sa.daily_limit, sa.min_spacing_minutes,
+                       sa.quiet_hours_start, sa.quiet_hours_end,
+                       c.rendered_file_path, c.title AS clip_title
                 FROM scheduled_posts sp
                 LEFT JOIN social_accounts sa ON sp.social_account_id = sa.id
                 JOIN clips c ON sp.clip_id = c.id
@@ -43,6 +45,38 @@ def process_due_posts():
 
     for post in due_posts:
         post_id = post["id"]
+
+        # Enforce per-account quiet hours, daily limit, and spacing rules (Operator Clipper pacing)
+        acc_id = post.get("social_account_id")
+        if acc_id:
+            qh_start = post.get("quiet_hours_start")
+            qh_end = post.get("quiet_hours_end")
+            if qh_start and qh_end:
+                now_hhmm = datetime.now().strftime("%H:%M")
+                in_quiet = (qh_start <= now_hhmm <= qh_end) if qh_start <= qh_end else (now_hhmm >= qh_start or now_hhmm <= qh_end)
+                if in_quiet:
+                    logger.info(f"Deferring post {post_id}: within quiet hours ({qh_start}-{qh_end}).")
+                    continue
+
+            daily_lim = int(post.get("daily_limit") or 5)
+            spacing_min = int(post.get("min_spacing_minutes") or 0)
+            with get_db() as conn:
+                pub_24h = conn.execute(
+                    "SELECT COUNT(*) FROM scheduled_posts WHERE social_account_id = ? AND status = 'published' AND published_at >= datetime('now', '-24 hours')",
+                    (acc_id,),
+                ).fetchone()[0]
+                if pub_24h >= daily_lim:
+                    logger.info(f"Deferring post {post_id}: daily limit ({daily_lim}) reached for account {acc_id}.")
+                    continue
+                if spacing_min > 0:
+                    recent_pub = conn.execute(
+                        "SELECT 1 FROM scheduled_posts WHERE social_account_id = ? AND status = 'published' AND published_at >= datetime('now', ?) LIMIT 1",
+                        (acc_id, f"-{spacing_min} minutes"),
+                    ).fetchone()
+                    if recent_pub:
+                        logger.info(f"Deferring post {post_id}: spacing cooldown ({spacing_min}m) active for account {acc_id}.")
+                        continue
+
         logger.info(f"Processing scheduled post {post_id} ('{post['title']}')...")
 
         with get_db() as conn:

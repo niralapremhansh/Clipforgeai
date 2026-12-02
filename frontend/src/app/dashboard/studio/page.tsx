@@ -22,7 +22,15 @@ import {
   Plus,
   Layers,
   Video,
-  FileVideo
+  FileVideo,
+  LayoutGrid,
+  ThumbsUp,
+  ThumbsDown,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  Scissors,
+  CircleDashed
 } from "lucide-react";
 
 interface ClipItem {
@@ -34,6 +42,11 @@ interface ClipItem {
   end_time: number;
   duration: number;
   viral_score: number;
+  score_breakdown?: any;
+  review_status?: string;
+  reaction_text?: string;
+  is_published?: boolean | number;
+  is_scheduled?: boolean | number;
   aspect_ratio: string;
   framing_mode: string;
   face_center_x?: number;
@@ -54,10 +67,15 @@ export default function ClipStudioPage() {
   const [clips, setClips] = useState<ClipItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "draft" | "ready" | "rendering">("all");
+  const [projectFilter, setProjectFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "posted" | "edited" | "untouched" | "rendering">("all");
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadQuality, setDownloadQuality] = useState<string>("1080p");
   const [enhanceQuality, setEnhanceQuality] = useState<boolean>(true);
+  const [viewMode, setViewMode] = useState<"grid" | "swipe">("grid");
+  const [swipeIndex, setSwipeIndex] = useState<number>(0);
+  const [swipeTitleDraft, setSwipeTitleDraft] = useState<string>("");
+  const [savingReview, setSavingReview] = useState<boolean>(false);
 
   const fetchClips = async () => {
     try {
@@ -112,23 +130,91 @@ export default function ClipStudioPage() {
     }
   };
 
+  const projectOptions = Array.from(
+    new Map(
+      clips.map((c) => [c.project_id, c.project_title || "Untitled Video"])
+    ).entries()
+  ).map(([id, title]) => ({ id, title }));
+
+  const getClipWorkflowStage = (c: ClipItem): "posted" | "edited" | "untouched" | "rendering" => {
+    if (c.status === "rendering" || c.status === "queued") return "rendering";
+    if (Boolean(c.is_published)) return "posted";
+    if (
+      c.status === "ready" ||
+      c.status === "editing" ||
+      (c.last_edit_position || 0) > 0 ||
+      (c.face_keyframes?.length || 0) > 0 ||
+      c.review_status === "approved"
+    ) {
+      return "edited";
+    }
+    return "untouched";
+  };
+
   const filteredClips = clips.filter((c) => {
     const matchesSearch =
       c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       (c.project_title && c.project_title.toLowerCase().includes(searchQuery.toLowerCase()));
 
     if (!matchesSearch) return false;
+    if (projectFilter !== "all" && c.project_id !== projectFilter) return false;
     if (statusFilter === "all") return true;
-    if (statusFilter === "draft") return c.status === "draft" || c.status === "editing";
-    if (statusFilter === "ready") return c.status === "ready";
-    if (statusFilter === "rendering") return c.status === "rendering" || c.status === "queued";
-    return true;
+    return getClipWorkflowStage(c) === statusFilter;
   });
 
   const formatSecs = (sec: number) => {
     const m = Math.floor(sec / 60);
     const s = Math.floor(sec % 60);
     return `${m}:${s < 10 ? "0" : ""}${s}`;
+  };
+
+  const activeSwipeClip = filteredClips[swipeIndex] || null;
+
+  useEffect(() => {
+    if (activeSwipeClip) {
+      setSwipeTitleDraft(activeSwipeClip.title || "");
+    }
+  }, [activeSwipeClip?.id]);
+
+  useEffect(() => {
+    if (viewMode !== "swipe") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key === "j" || e.key === "J" || e.key === "ArrowRight") {
+        setSwipeIndex((i) => Math.min(filteredClips.length - 1, i + 1));
+      } else if (e.key === "k" || e.key === "K" || e.key === "ArrowLeft") {
+        setSwipeIndex((i) => Math.max(0, i - 1));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [viewMode, filteredClips.length]);
+
+  const handleReviewClip = async (
+    clipId: string,
+    review_status: "approved" | "rejected" | "pending",
+    titleOverride?: string
+  ) => {
+    setSavingReview(true);
+    try {
+      const payload: any = { review_status };
+      if (titleOverride !== undefined) payload.title = titleOverride;
+      await api.patch(`/clips/clip/${clipId}/review`, payload);
+      setClips((prev) =>
+        prev.map((c) =>
+          c.id === clipId
+            ? { ...c, review_status, title: titleOverride !== undefined ? titleOverride : c.title }
+            : c
+        )
+      );
+      if (viewMode === "swipe" && swipeIndex < filteredClips.length - 1) {
+        setSwipeIndex((i) => i + 1);
+      }
+    } catch (err: any) {
+      alert(err?.response?.data?.detail || "Failed to update clip review");
+    } finally {
+      setSavingReview(false);
+    }
   };
 
   return (
@@ -201,23 +287,40 @@ export default function ClipStudioPage() {
 
         {/* Search & Filter Bar */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-slate-900/80 p-3 rounded-xl border border-slate-800">
-          <div className="relative w-full sm:w-80">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-            <input
-              type="text"
-              placeholder="Search clips or projects..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
-            />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+              <input
+                type="text"
+                placeholder="Search clips or projects..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-lg pl-9 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+
+            <select
+              value={projectFilter}
+              onChange={(e) => setProjectFilter(e.target.value)}
+              className="rounded-lg border border-slate-800 bg-slate-950 px-2.5 py-1.5 text-xs font-medium text-slate-200 outline-none focus:border-indigo-500 cursor-pointer max-w-[220px]"
+              title="Filter by Source Video"
+            >
+              <option value="all">All Source Videos ({projectOptions.length})</option>
+              {projectOptions.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
             {(
               [
                 { id: "all", label: "All Clips" },
-                { id: "draft", label: "In Progress (Drafts)" },
-                { id: "ready", label: "Ready to Download" },
+                { id: "posted", label: "✓ Posted" },
+                { id: "edited", label: "✂ Edited (Not Posted)" },
+                { id: "untouched", label: "○ Not Started" },
                 { id: "rendering", label: "Rendering" }
               ] as const
             ).map((tab) => (
@@ -258,10 +361,35 @@ export default function ClipStudioPage() {
             >
               ✨ Enhance {enhanceQuality ? "ON" : "OFF"}
             </button>
+            <div className="flex items-center rounded-lg border border-slate-800 bg-slate-950 p-0.5">
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  viewMode === "grid" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                Grid
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setSwipeIndex(0);
+                  setViewMode("swipe");
+                }}
+                className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+                  viewMode === "swipe" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Swipe Review
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Clips Grid */}
+        {/* Clips Grid or Swipe Review Feed */}
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-400">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-500 border-t-transparent" />
@@ -281,12 +409,133 @@ export default function ClipStudioPage() {
               Go to Projects
             </Link>
           </div>
+        ) : viewMode === "swipe" && activeSwipeClip ? (
+          <div className="max-w-3xl mx-auto rounded-2xl border border-slate-800 bg-slate-900/90 p-6 space-y-5 shadow-2xl">
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>
+                Swipe Review Feed &bull; Clip <strong className="text-white">{swipeIndex + 1}</strong> of{" "}
+                <strong className="text-white">{filteredClips.length}</strong> (Use J / K or arrows)
+              </span>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase ${
+                    activeSwipeClip.review_status === "approved"
+                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
+                      : activeSwipeClip.review_status === "rejected"
+                      ? "bg-rose-500/20 text-rose-300 border border-rose-500/30"
+                      : "bg-slate-800 text-slate-300"
+                  }`}
+                >
+                  {activeSwipeClip.review_status || "pending"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSwipeIndex((i) => Math.max(0, i - 1))}
+                  disabled={swipeIndex === 0}
+                  className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSwipeIndex((i) => Math.min(filteredClips.length - 1, i + 1))}
+                  disabled={swipeIndex >= filteredClips.length - 1}
+                  className="rounded-lg border border-slate-700 p-1.5 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-semibold text-slate-400 block">
+                Inline Title Edit ({activeSwipeClip.project_title || "Project Clip"})
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={swipeTitleDraft}
+                  onChange={(e) => setSwipeTitleDraft(e.target.value)}
+                  className="flex-1 rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-semibold text-white focus:border-indigo-500 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleReviewClip(
+                      activeSwipeClip.id,
+                      (activeSwipeClip.review_status as any) || "pending",
+                      swipeTitleDraft
+                    )
+                  }
+                  disabled={savingReview}
+                  className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/40 bg-indigo-600/20 px-3 py-2 text-xs font-bold text-indigo-300 hover:bg-indigo-600/30"
+                >
+                  <Check className="h-3.5 w-3.5" />
+                  Save Title
+                </button>
+              </div>
+              {activeSwipeClip.reaction_text && (
+                <div className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-1.5">
+                  On-screen Reaction Overlay: <strong>{activeSwipeClip.reaction_text}</strong>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="rounded-lg bg-indigo-900/60 border border-indigo-600/40 px-2.5 py-1 font-bold text-indigo-200">
+                ★ {activeSwipeClip.viral_score} Viral Score
+              </span>
+              <span className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1 text-slate-300">
+                Duration: {formatSecs(activeSwipeClip.duration)}
+              </span>
+              {activeSwipeClip.score_breakdown?.nine_dimensions &&
+                Object.entries(activeSwipeClip.score_breakdown.nine_dimensions).map(([k, v]: any) => (
+                  <span
+                    key={k}
+                    className="rounded-md bg-slate-950 border border-slate-800 px-2 py-0.5 text-[11px] text-slate-300 capitalize"
+                  >
+                    {k}: <strong className="text-indigo-300">{v}</strong>
+                  </span>
+                ))}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-800">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={savingReview}
+                  onClick={() => handleReviewClip(activeSwipeClip.id, "rejected", swipeTitleDraft)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 px-4 py-2 text-xs font-bold text-rose-300 transition"
+                >
+                  <ThumbsDown className="h-4 w-4" />
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  disabled={savingReview}
+                  onClick={() => handleReviewClip(activeSwipeClip.id, "approved", swipeTitleDraft)}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 px-4 py-2 text-xs font-bold text-white transition"
+                >
+                  <ThumbsUp className="h-4 w-4" />
+                  Approve &amp; Next
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push(`/dashboard/editor/${activeSwipeClip.id}`)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-bold text-white transition"
+              >
+                Open in Full Editor <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredClips.map((clip) => {
               const resumeSec = clip.last_edit_position || 0;
               const hasKeyframes = clip.face_keyframes && clip.face_keyframes.length > 0;
               const isReady = clip.status === "ready";
+              const stage = getClipWorkflowStage(clip);
 
               return (
                 <div
@@ -308,21 +557,30 @@ export default function ClipStudioPage() {
                     </div>
 
                     {/* Top status chips */}
-                    <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between">
+                    <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
                       <span className="rounded bg-black/60 backdrop-blur px-2 py-0.5 text-[10px] font-semibold text-slate-300 border border-white/10">
                         {clip.aspect_ratio || "9:16"}
                       </span>
-                      <span
-                        className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                          isReady
-                            ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                            : clip.status === "rendering"
-                            ? "bg-blue-500/20 text-blue-400 border border-blue-500/30 animate-pulse"
-                            : "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                        }`}
-                      >
-                        {isReady ? "Ready to Download" : clip.status === "rendering" ? "Rendering..." : "Draft / In Progress"}
-                      </span>
+                      {stage === "posted" ? (
+                        <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Posted
+                        </span>
+                      ) : stage === "edited" ? (
+                        <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                          <Scissors className="h-3 w-3" />
+                          Edited &bull; Not Posted
+                        </span>
+                      ) : stage === "rendering" ? (
+                        <span className="rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-blue-500/20 text-blue-400 border border-blue-500/30 animate-pulse">
+                          Rendering...
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-slate-800/90 text-slate-300 border border-slate-700">
+                          <CircleDashed className="h-3 w-3" />
+                          Not Started
+                        </span>
+                      )}
                     </div>
 
                     {/* Bottom duration & score */}

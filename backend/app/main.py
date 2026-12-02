@@ -31,10 +31,13 @@ from app.routers import (
     clips,
     instagram,
     mcp,
+    niches,
     payments,
     projects,
     render,
     social,
+    streams,
+    system,
     thumbnails,
     transcription,
     workspaces,
@@ -109,6 +112,12 @@ async def add_security_headers(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["X-XSS-Protection"] = "1; mode=block"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; img-src 'self' data: https:; "
+        "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
+    )
+    if _is_prod or request.url.scheme == "https":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if request.url.path.startswith("/api/auth/"):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -167,6 +176,9 @@ app.include_router(assistant.router, prefix=settings.API_PREFIX)
 app.include_router(thumbnails.router, prefix=settings.API_PREFIX)
 app.include_router(social.router, prefix=settings.API_PREFIX)
 app.include_router(instagram.router, prefix=settings.API_PREFIX)
+app.include_router(niches.router, prefix=settings.API_PREFIX)
+app.include_router(streams.router, prefix=settings.API_PREFIX)
+app.include_router(system.router, prefix=settings.API_PREFIX)
 app.include_router(brand_kit.router, prefix=settings.API_PREFIX)
 app.include_router(payments.router, prefix=settings.API_PREFIX)
 app.include_router(analytics.router, prefix=settings.API_PREFIX)

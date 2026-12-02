@@ -21,6 +21,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+AUDIT.md
 *.log
 *.pid
 backend/data/*.json
