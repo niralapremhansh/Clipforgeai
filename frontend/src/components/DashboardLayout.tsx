@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useAuth } from "../context/AuthContext";
 import api from "../lib/api";
+import { ADMIN_PANEL_PATH } from "../lib/adminRoute";
 import LiveChatWidget from "./LiveChatWidget";
 import {
   Sparkles,
@@ -94,12 +95,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
-  const isAdminSite = pathname?.startsWith("/dashboard/admin");
+  const isAdminSite = pathname?.startsWith(ADMIN_PANEL_PATH);
 
   // In Admin site: remove all creator tools (Projects, Studio, Edit, Upload, Batch, Calendar, Social, Brand Kit)
   const navItems = isAdminSite
     ? [
-        { name: "Super Admin Panel", href: "/dashboard/admin", icon: ShieldAlert },
+        { name: "Super Admin Panel", href: ADMIN_PANEL_PATH, icon: ShieldAlert },
         { name: "Creator Studio", href: "/dashboard", icon: LayoutDashboard },
         { name: "Settings", href: "/dashboard/settings", icon: Settings },
       ]
@@ -115,7 +116,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         { name: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
         { name: "Brand Kit", href: "/dashboard/brand-kit", icon: Palette },
         ...(user.role === "admin"
-          ? [{ name: "Super Admin Panel", href: "/dashboard/admin", icon: ShieldAlert }]
+          ? [{ name: "Super Admin Panel", href: ADMIN_PANEL_PATH, icon: ShieldAlert }]
           : []),
         { name: "Settings", href: "/dashboard/settings", icon: Settings },
       ];
@@ -138,7 +139,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         {/* Brand Header */}
         <div className="flex h-16 items-center justify-between border-b border-slate-800 px-6">
-          <Link href={isAdminSite ? "/dashboard/admin" : "/dashboard"} className="flex items-center gap-2">
+          <Link href={isAdminSite ? ADMIN_PANEL_PATH : "/dashboard"} className="flex items-center gap-2">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-tr from-indigo-600 to-pink-500 text-white shadow-md shadow-indigo-500/20">
               <Sparkles className="h-5 w-5" />
             </div>

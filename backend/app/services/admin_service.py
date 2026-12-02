@@ -18,10 +18,78 @@ from pathlib import Path
 from typing import Any, Optional
 
 import psutil
-from app.config import settings
+from logging.handlers import RotatingFileHandler
+from app.config import DATA_DIR, settings
 from app.database import get_db, row_to_dict
 
 logger = logging.getLogger("clipforge.admin_service")
+
+SECURITY_LOG_DIR = DATA_DIR / "logs"
+SECURITY_LOG_DIR.mkdir(parents=True, exist_ok=True)
+SECURITY_LOG_FILE = SECURITY_LOG_DIR / "admin_security.log"
+
+_sec_logger = logging.getLogger("clipforge.admin_security_file")
+_sec_logger.setLevel(logging.INFO)
+_sec_logger.propagate = False
+if not _sec_logger.handlers:
+    _handler = RotatingFileHandler(
+        str(SECURITY_LOG_FILE),
+        maxBytes=5 * 1024 * 1024,
+        backupCount=5,
+        encoding="utf-8",
+    )
+    _handler.setFormatter(logging.Formatter("%(message)s"))
+    _sec_logger.addHandler(_handler)
+
+
+def write_security_log(
+    event: str,
+    actor_email: str = "anonymous",
+    status: str = "INFO",
+    ip_address: str = "127.0.0.1",
+    details: str = "",
+    resource_type: str = "",
+    resource_id: str = "",
+) -> None:
+    """Appends a structured JSON security event to the rotating admin_security.log file."""
+    try:
+        entry = {
+            "timestamp": datetime.utcnow().isoformat() + "Z",
+            "event": event,
+            "actor": actor_email or "anonymous",
+            "status": status,
+            "ip": ip_address or "127.0.0.1",
+            "resource_type": resource_type,
+            "resource_id": resource_id or "",
+            "details": details,
+        }
+        _sec_logger.info(json.dumps(entry, ensure_ascii=False))
+    except Exception as e:
+        logger.error(f"Security log file write failed: {e}")
+
+
+def read_security_logs(limit: int = 200) -> dict[str, Any]:
+    """Reads the latest entries from admin_security.log without modifying the file."""
+    entries: list[dict[str, Any]] = []
+    size_bytes = 0
+    if SECURITY_LOG_FILE.exists():
+        size_bytes = SECURITY_LOG_FILE.stat().st_size
+        with open(SECURITY_LOG_FILE, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()[-max(1, min(limit, 500)):]
+        for line in reversed(lines):
+            raw = line.strip()
+            if not raw:
+                continue
+            try:
+                entries.append(json.loads(raw))
+            except Exception:
+                entries.append({"timestamp": "", "event": "RAW", "actor": "", "status": "INFO", "ip": "", "details": raw})
+    return {
+        "log_file": str(SECURITY_LOG_FILE),
+        "size_bytes": size_bytes,
+        "count": len(entries),
+        "entries": entries,
+    }
 
 def get_live_hardware_metrics() -> dict[str, Any]:
     """Gathers genuine host operating system, memory, disk, and GPU telemetry."""
@@ -220,7 +288,16 @@ def get_platform_kpis() -> dict[str, Any]:
         }
 
 def log_admin_action(admin_id: str, admin_email: str, action: str, resource_type: str, resource_id: Optional[str] = None, details: Optional[str] = None, ip_address: Optional[str] = None):
-    """Persists a tamper-proof record of every administrative modification into audit_logs."""
+    """Persists a tamper-proof record of every administrative modification into audit_logs and admin_security.log."""
+    write_security_log(
+        event=action,
+        actor_email=admin_email,
+        status="ADMIN_ACTION",
+        ip_address=ip_address or "127.0.0.1",
+        details=details or "",
+        resource_type=resource_type,
+        resource_id=resource_id or "",
+    )
     try:
         with get_db() as db:
             log_id = str(uuid.uuid4())

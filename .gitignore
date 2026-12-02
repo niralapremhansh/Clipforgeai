@@ -25,6 +25,9 @@ AUDIT.md
 *.log
 *.pid
 backend/data/*.json
+backend/data/logs/
+frontend/.clipforge_users.json
+frontend/data/users.json
 *.db*
 *.mp4
 scratch/

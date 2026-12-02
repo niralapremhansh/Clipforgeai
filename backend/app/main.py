@@ -118,8 +118,33 @@ async def add_security_headers(request: Request, call_next):
     )
     if _is_prod or request.url.scheme == "https":
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-    if request.url.path.startswith("/api/auth/"):
-        response.headers["Cache-Control"] = "no-store"
+    if request.url.path.startswith("/api/auth/") or request.url.path.startswith("/api/admin/"):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+
+    # Security Audit File Logging for Admin endpoints and Auth/RBAC rejections
+    path = request.url.path
+    if path.startswith("/api/admin/") or (path.startswith("/api/auth/") and response.status_code in (401, 403, 429)):
+        try:
+            from app.services.admin_service import write_security_log
+            client_ip = request.client.host if request.client else "127.0.0.1"
+            actor = "anonymous"
+            auth_hdr = request.headers.get("authorization") or ""
+            if auth_hdr.lower().startswith("bearer "):
+                try:
+                    actor = decode_access_token(auth_hdr.split(" ", 1)[1]).get("email") or "token_user"
+                except Exception:
+                    actor = "invalid_token"
+            sec_status = "BLOCKED" if response.status_code in (401, 403, 429) else "OK"
+            write_security_log(
+                event=f"{request.method} {path}",
+                actor_email=actor,
+                status=f"{sec_status}_{response.status_code}",
+                ip_address=client_ip,
+                details=f"HTTP {response.status_code} on {request.method} {path}",
+                resource_type="http_security",
+            )
+        except Exception:
+            pass
     return response
 
 # Global Exception Handler

@@ -862,6 +862,34 @@ def get_audit_logs(admin: dict[str, Any] = Depends(get_current_admin)):
         rows = db.execute("SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 100").fetchall()
         return [dict(r) for r in rows]
 
+
+@router.get("/security-logs")
+def get_security_logs(limit: int = 200, admin: dict[str, Any] = Depends(get_current_admin)):
+    """Returns recent entries from the persistent rotating admin_security.log file."""
+    from app.services.admin_service import read_security_logs
+    return read_security_logs(limit=limit)
+
+
+@router.get("/security-logs/download")
+def download_security_log_file(admin: dict[str, Any] = Depends(get_current_admin)):
+    """Downloads a consistent snapshot of the rotating admin_security.log file (Admin Only)."""
+    from fastapi.responses import Response
+    from app.services.admin_service import SECURITY_LOG_FILE, write_security_log
+
+    write_security_log(
+        event="download_security_log",
+        actor_email=admin["email"],
+        status="ADMIN_ACTION",
+        details="Downloaded admin_security.log",
+        resource_type="security_log_file",
+    )
+    content = SECURITY_LOG_FILE.read_bytes() if SECURITY_LOG_FILE.exists() else b""
+    return Response(
+        content=content,
+        media_type="text/plain; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="admin_security.log"'},
+    )
+
 # ==========================================
 # 12. SOCIAL SCHEDULER QUEUE & INTEGRATIONS
 # ==========================================

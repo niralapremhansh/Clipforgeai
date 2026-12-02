@@ -3,6 +3,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import api from "../lib/api";
+import { ADMIN_PANEL_PATH } from "../lib/adminRoute";
 
 export interface User {
   id: string;
@@ -125,7 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("clipforge_last_email", userData.email);
     document.cookie = `clipforge_token=${access_token}; path=/; SameSite=Lax`;
     if (userData.role === "admin") {
-      router.push("/dashboard/admin");
+      router.push(ADMIN_PANEL_PATH);
     } else {
       router.push("/dashboard");
     }
@@ -154,7 +155,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("clipforge_last_email", userData.email);
     document.cookie = `clipforge_token=${access_token}; path=/; SameSite=Lax`;
     if (userData.role === "admin") {
-      router.push("/dashboard/admin");
+      router.push(ADMIN_PANEL_PATH);
     } else {
       router.push("/dashboard");
     }
@@ -206,7 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("clipforge_last_email", userData.email);
     document.cookie = `clipforge_token=${access_token}; path=/; SameSite=Lax`;
     if (userData.role === "admin") {
-      router.push("/dashboard/admin");
+      router.push(ADMIN_PANEL_PATH);
     } else {
       router.push("/dashboard");
     }
