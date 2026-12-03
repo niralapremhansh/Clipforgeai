@@ -255,9 +255,9 @@ def send_otp_email(to_email: str, otp_code: str, user_name: str = "Creator") -> 
         try:
             logger.info(f"Connecting to Gmail SMTP ({smtp_ip}:{port}, ssl={use_ssl}) for {clean_to}...")
             if use_ssl:
-                server = smtplib.SMTP_SSL(smtp_ip, port, timeout=10)
+                server = smtplib.SMTP_SSL(smtp_ip, port, timeout=3)
             else:
-                server = smtplib.SMTP(smtp_ip, port, timeout=10)
+                server = smtplib.SMTP(smtp_ip, port, timeout=3)
                 server.ehlo()
                 server.starttls()
                 server.ehlo()
