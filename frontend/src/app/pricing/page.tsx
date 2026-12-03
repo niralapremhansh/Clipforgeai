@@ -209,9 +209,19 @@ export default function PricingPage() {
           plan_id: selectedPlan.id
         });
         const orderData = orderRes.data;
-        if (orderData.test_mode || !(window as any).Razorpay) {
+        if (orderData.test_mode) {
           alert("Razorpay live checkout is not configured on this server yet. Configure RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Railway.");
           return;
+        }
+        if (!(window as any).Razorpay) {
+          await new Promise<void>((resolve, reject) => {
+            const script = document.createElement("script");
+            script.src = "https://checkout.razorpay.com/v1/checkout.js";
+            script.async = true;
+            script.onload = () => resolve();
+            script.onerror = () => reject(new Error("Failed to load Razorpay Checkout SDK"));
+            document.body.appendChild(script);
+          });
         }
         const rzp = new (window as any).Razorpay({
           key: orderData.key_id,
