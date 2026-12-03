@@ -45,6 +45,8 @@ def run_transcription_background(
     except Exception as e:
         logger.error(f"Transcription failed for project {project_id}: {e}", exc_info=True)
         with get_db() as db:
+            from app.services.quota_service import refund_reserved_credits
+            refund_reserved_credits(db, f"transcribe:{project_id}", reason="transcription_failed")
             db.execute(
                 "UPDATE projects SET status = 'failed', error_message = ? WHERE id = ?",
                 (str(e)[:300], project_id)
@@ -77,6 +79,8 @@ def run_transcription_background(
                 seg["text"], words_json, seg.get("confidence", 1.0)
             ))
 
+        from app.services.quota_service import consume_reserved_credits
+        consume_reserved_credits(db, f"transcribe:{project_id}", reason="transcription_completed")
         db.execute("UPDATE projects SET status = 'transcribed', error_message = NULL WHERE id = ?", (project_id,))
         logger.info(f"Project {project_id} successfully transcribed ({len(result['segments'])} segments).")
 
@@ -105,6 +109,14 @@ def start_transcription(
         if project["user_id"] != current_user["id"]:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
 
+        from app.services.quota_service import reserve_processing_credits
+        reserve_processing_credits(
+            db,
+            current_user,
+            job_id=f"transcribe:{project_id}",
+            duration_seconds=float(project.get("duration_seconds") or 60.0),
+            project_id=project_id,
+        )
         db.execute("UPDATE projects SET status = 'transcribing', error_message = NULL WHERE id = ?", (project_id,))
 
     # Launch in a dedicated background worker thread so the HTTP response returns immediately

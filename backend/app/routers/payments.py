@@ -22,46 +22,7 @@ from app.database import get_db
 logger = logging.getLogger("clipforge.payments")
 router = APIRouter(prefix="/payments", tags=["Payments & Subscriptions"])
 
-SUBSCRIPTION_PLANS = {
-    "pro": {
-        "id": "pro",
-        "name": "Pro Creator",
-        "amount_inr": 49900,  # in paise: ₹499
-        "amount_usd": 600,    # in cents: $6
-        "currency_inr": "INR",
-        "currency_usd": "USD",
-        "storage_mb": 10000,
-        "minutes": 500,
-        "features": [
-            "500 minutes processing / mo",
-            "OpenCV Face-aware vertical tracking",
-            "Direct YouTube Shorts & Instagram auto-publishing",
-            "Persistent background scheduler",
-            "Auto B-Roll & Animated Sticker Popups",
-            "AI Caption Styles with SFX sound effects",
-            "10 GB Local Cloud Storage"
-        ]
-    },
-    "agency": {
-        "id": "agency",
-        "name": "Agency Studio",
-        "amount_inr": 149900, # ₹1,499
-        "amount_usd": 1800,   # $18
-        "currency_inr": "INR",
-        "currency_usd": "USD",
-        "storage_mb": 50000,
-        "minutes": 2000,
-        "features": [
-            "2,000 minutes processing / mo",
-            "Unlimited YouTube & Instagram publishing channels",
-            "Multi-client brand kits & workspace profiles",
-            "Lecture-to-Shorts & Educational MCQ generator",
-            "Priority background rendering concurrency",
-            "50 GB Local Cloud Storage",
-            "Priority support"
-        ]
-    }
-}
+from app.services.payment_config import DEFAULT_PLANS as SUBSCRIPTION_PLANS, get_active_plans
 
 class CreateRazorpayOrderRequest(BaseModel):
     plan_id: str
@@ -160,32 +121,44 @@ def get_payment_config(current_user: dict[str, Any] = Depends(get_current_user))
 
 @router.get("/subscription")
 def get_user_subscription(current_user: dict[str, Any] = Depends(get_current_user)):
-    """Retrieves current user's subscription tier and quota usage."""
+    """Retrieves current user's subscription tier, quota usage, reset times, and billing history."""
+    from app.services.quota_service import get_user_usage_and_limits
     with get_db() as db:
         user_row = db.execute("SELECT * FROM users WHERE id = ?", (current_user["id"],)).fetchone()
         if not user_row:
             raise HTTPException(status_code=404, detail="User not found")
 
         u = dict(user_row)
-        storage_limit = u.get("storage_limit_mb", 2048)
-        minutes_limit = u.get("minutes_limit", 120)
+        plans = get_active_plans(db)
+        usage = get_user_usage_and_limits(db, u)
+        tier_id = usage["subscription_tier"]
+        plan_obj = plans.get(tier_id, plans.get("free", {}))
 
-        # Calculate active plan name
-        tier_name = "Free Forever"
-        if storage_limit >= 50000 or minutes_limit >= 2000:
-            tier_name = "Agency Studio"
-        elif storage_limit >= 10000 or minutes_limit >= 500:
-            tier_name = "Pro Creator"
+        sub_row = db.execute(
+            "SELECT * FROM user_subscriptions WHERE user_id = ? ORDER BY updated_at DESC LIMIT 1",
+            (u["id"],),
+        ).fetchone()
+        pay_rows = db.execute(
+            "SELECT id, amount_cents, currency, gateway, gateway_order_id, gateway_payment_id, plan_id, status, created_at FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT 20",
+            (u["id"],),
+        ).fetchall()
 
         return {
             "user_id": u["id"],
             "email": u["email"],
             "full_name": u.get("full_name"),
-            "tier": tier_name,
+            "plan_id": tier_id,
+            "tier": plan_obj.get("name", tier_id.title()),
             "role": u.get("role", "creator"),
-            "storage_limit_mb": storage_limit,
-            "minutes_limit": minutes_limit,
-            "created_at": u.get("created_at")
+            "subscription_status": (dict(sub_row)["status"] if sub_row else u.get("subscription_status", "active")),
+            "cancel_at_period_end": bool(dict(sub_row).get("cancel_at_period_end")) if sub_row else False,
+            "subscription_expires_at": u.get("subscription_expires_at"),
+            "billing_cycle_start": u.get("billing_cycle_start"),
+            "storage_limit_mb": usage["storage_limit_mb"],
+            "minutes_limit": usage["minutes_limit"],
+            "usage": usage,
+            "payment_history": [dict(r) for r in pay_rows],
+            "created_at": u.get("created_at"),
         }
 
 @router.post("/razorpay/create-order")
@@ -301,16 +274,42 @@ def verify_razorpay_payment(
     if not is_verified:
         raise HTTPException(status_code=400, detail="Payment verification failed: Invalid signature")
 
-    # Upgrade User Quotas in SQLite database & record genuine transaction
+    # Upgrade User Quotas in SQLite database & record genuine transaction idempotently
     with get_db() as db:
+        plans = get_active_plans(db)
+        plan = plans.get(req.plan_id.lower(), plan)
+        dup = db.execute(
+            "SELECT id FROM payments WHERE gateway_payment_id = ? AND status = 'succeeded'",
+            (req.razorpay_payment_id,),
+        ).fetchone()
+        if dup:
+            return {
+                "success": True,
+                "idempotent": True,
+                "message": f"Payment already verified for {plan['name']}.",
+                "tier": plan["name"],
+                "plan_id": plan["id"],
+                "storage_limit_mb": plan["storage_mb"],
+                "minutes_limit": plan["minutes"],
+            }
+
         db.execute("""
             UPDATE users
             SET storage_limit_mb = ?,
                 minutes_limit = ?,
+                daily_minutes_limit = ?,
                 subscription_tier = ?,
+                subscription_status = 'active',
+                billing_cycle_start = CURRENT_TIMESTAMP,
                 subscription_expires_at = datetime('now', '+30 days')
             WHERE id = ?
-        """, (plan["storage_mb"], plan["minutes"], plan["id"], current_user["id"]))
+        """, (plan["storage_mb"], plan["minutes"], plan.get("daily_minutes_limit", 60), plan["id"], current_user["id"]))
+
+        sub_id = f"sub_{uuid.uuid4().hex[:16]}"
+        db.execute("""
+            INSERT INTO user_subscriptions (id, user_id, plan_id, status, gateway, current_period_start, current_period_end, cancel_at_period_end)
+            VALUES (?, ?, ?, 'active', 'razorpay', CURRENT_TIMESTAMP, datetime('now', '+30 days'), 0)
+        """, (sub_id, current_user["id"], plan["id"]))
 
         pay_id = f"pay_{uuid.uuid4().hex[:16]}"
         db.execute("""
@@ -802,3 +801,145 @@ def admin_verify_youpi_manual_payment(
 
         db.execute("UPDATE payments SET status = 'rejected' WHERE id = ?", (tx_dict["id"],))
         return {"success": True, "order_id": req.order_id, "status": "rejected", "reason": req.reason}
+
+
+@router.get("/history")
+def get_billing_history(current_user: dict[str, Any] = Depends(get_current_user)):
+    """Returns authenticated user's payment & receipt history."""
+    with get_db() as db:
+        rows = db.execute(
+            """
+            SELECT id, amount_cents, currency, gateway, gateway_order_id, gateway_payment_id, plan_id, status, refund_reason, created_at
+            FROM payments
+            WHERE user_id = ?
+            ORDER BY created_at DESC
+            LIMIT 50
+            """,
+            (current_user["id"],),
+        ).fetchall()
+    return {"payments": [dict(r) for r in rows]}
+
+
+@router.post("/subscription/cancel")
+def cancel_subscription(current_user: dict[str, Any] = Depends(get_current_user)):
+    """Cancels active subscription at period end without corrupting current paid cycle."""
+    with get_db() as db:
+        sub = db.execute(
+            "SELECT * FROM user_subscriptions WHERE user_id = ? AND status = 'active' ORDER BY created_at DESC LIMIT 1",
+            (current_user["id"],),
+        ).fetchone()
+        if not sub:
+            raise HTTPException(status_code=404, detail="No active paid subscription found")
+        sub_dict = dict(sub)
+        db.execute(
+            "UPDATE user_subscriptions SET cancel_at_period_end = 1, status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (sub_dict["id"],),
+        )
+        db.execute(
+            "UPDATE users SET subscription_status = 'cancelled' WHERE id = ?",
+            (current_user["id"],),
+        )
+        db.execute(
+            "INSERT INTO audit_logs (id, user_id, action, resource_type, resource_id, details) VALUES (?, ?, 'subscription_cancelled', 'subscription', ?, ?)",
+            (str(uuid.uuid4()), current_user["id"], sub_dict["id"], f"Cancelled plan {sub_dict['plan_id']}"),
+        )
+    return {"success": True, "status": "cancelled", "message": "Subscription cancelled. Access remains active until period end."}
+
+
+@router.post("/razorpay/webhook")
+async def razorpay_webhook(
+    request: Request,
+    x_razorpay_signature: Optional[str] = Header(None, alias="X-Razorpay-Signature"),
+    x_razorpay_event_id: Optional[str] = Header(None, alias="X-Razorpay-Event-Id"),
+):
+    """
+    Verifies Razorpay webhook HMAC-SHA256 signature and processes billing events idempotently.
+    Never activates a subscription if signature verification fails.
+    """
+    raw_body = await request.body()
+    from app.services.payment_config import get_payment_gateway_settings
+    with get_db() as _db:
+        pg = get_payment_gateway_settings(_db)
+    webhook_secret = (
+        settings.RAZORPAY_WEBHOOK_SECRET
+        or pg.get("razorpay_key_secret")
+        or settings.RAZORPAY_KEY_SECRET
+    )
+    if not webhook_secret:
+        raise HTTPException(status_code=503, detail="Razorpay webhook secret not configured.")
+    if not x_razorpay_signature:
+        raise HTTPException(status_code=400, detail="Missing X-Razorpay-Signature header")
+
+    expected_sig = hmac.new(webhook_secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_sig, x_razorpay_signature):
+        raise HTTPException(status_code=400, detail="Invalid Razorpay webhook signature")
+
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid JSON webhook payload")
+
+    event_type = payload.get("event") or "unknown"
+    event_id = x_razorpay_event_id or hashlib.sha256(raw_body).hexdigest()
+
+    with get_db() as db:
+        existing = db.execute("SELECT id, status FROM webhook_events WHERE event_id = ?", (event_id,)).fetchone()
+        if existing:
+            return {"status": "duplicate_ignored", "event_id": event_id}
+
+        db.execute(
+            """
+            INSERT INTO webhook_events (id, gateway, event_id, event_type, payload_json, signature_verified, status)
+            VALUES (?, 'razorpay', ?, ?, ?, 1, 'processing')
+            """,
+            (f"wh_{uuid.uuid4().hex[:16]}", event_id, event_type, raw_body.decode("utf-8", errors="replace")),
+        )
+
+        pay_entity = ((payload.get("payload") or {}).get("payment") or {}).get("entity") or {}
+        sub_entity = ((payload.get("payload") or {}).get("subscription") or {}).get("entity") or {}
+        notes = pay_entity.get("notes") or sub_entity.get("notes") or {}
+        user_id = notes.get("user_id")
+        plan_id = (notes.get("plan_id") or "").lower()
+        plans = get_active_plans(db)
+
+        if event_type in ("payment.captured", "subscription.activated", "subscription.charged"):
+            if user_id and plan_id in plans and plan_id != "free":
+                plan = plans[plan_id]
+                db.execute(
+                    """
+                    UPDATE users
+                    SET storage_limit_mb = ?, minutes_limit = ?, daily_minutes_limit = ?,
+                        subscription_tier = ?, subscription_status = 'active',
+                        billing_cycle_start = CURRENT_TIMESTAMP,
+                        subscription_expires_at = datetime('now', '+30 days')
+                    WHERE id = ?
+                    """,
+                    (plan["storage_mb"], plan["minutes"], plan.get("daily_minutes_limit", 60), plan["id"], user_id),
+                )
+                gw_pay_id = pay_entity.get("id")
+                if gw_pay_id:
+                    db.execute(
+                        """
+                        INSERT OR IGNORE INTO payments (id, user_id, amount_cents, currency, gateway, gateway_order_id, gateway_payment_id, plan_id, status)
+                        VALUES (?, ?, ?, 'INR', 'razorpay', ?, ?, ?, 'succeeded')
+                        """,
+                        (f"pay_{uuid.uuid4().hex[:16]}", user_id, int(pay_entity.get("amount") or plan["amount_inr"]), pay_entity.get("order_id"), gw_pay_id, plan["id"]),
+                    )
+        elif event_type == "payment.failed":
+            if user_id:
+                db.execute(
+                    """
+                    INSERT INTO payments (id, user_id, amount_cents, currency, gateway, gateway_order_id, gateway_payment_id, plan_id, status, refund_reason)
+                    VALUES (?, ?, ?, 'INR', 'razorpay', ?, ?, ?, 'failed', ?)
+                    """,
+                    (f"pay_{uuid.uuid4().hex[:16]}", user_id, int(pay_entity.get("amount") or 0), pay_entity.get("order_id"), pay_entity.get("id"), plan_id or "unknown", pay_entity.get("error_description") or "payment_failed"),
+                )
+        elif event_type in ("subscription.cancelled", "subscription.halted", "subscription.completed"):
+            if user_id:
+                new_status = "expired" if event_type == "subscription.completed" else "cancelled"
+                db.execute("UPDATE users SET subscription_status = ? WHERE id = ?", (new_status, user_id))
+                db.execute("UPDATE user_subscriptions SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND status = 'active'", (new_status, user_id))
+
+        db.execute("UPDATE webhook_events SET status = 'processed', processed_at = CURRENT_TIMESTAMP WHERE event_id = ?", (event_id,))
+
+    return {"status": "processed", "event_id": event_id, "event_type": event_type}

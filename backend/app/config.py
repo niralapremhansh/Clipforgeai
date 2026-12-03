@@ -101,6 +101,23 @@ class Settings(BaseModel):
     # Razorpay Payment Gateway
     RAZORPAY_KEY_ID: str = os.getenv("RAZORPAY_KEY_ID", "")
     RAZORPAY_KEY_SECRET: str = os.getenv("RAZORPAY_KEY_SECRET", "")
+    RAZORPAY_WEBHOOK_SECRET: str = os.getenv("RAZORPAY_WEBHOOK_SECRET", "")
+
+    # Cloudflare R2 Object Storage (S3-compatible)
+    R2_ACCOUNT_ID: str = os.getenv("R2_ACCOUNT_ID", "")
+    R2_ACCESS_KEY_ID: str = os.getenv("R2_ACCESS_KEY_ID", "")
+    R2_SECRET_ACCESS_KEY: str = os.getenv("R2_SECRET_ACCESS_KEY", "")
+    R2_BUCKET_NAME: str = os.getenv("R2_BUCKET_NAME", "")
+    R2_ENDPOINT: str = os.getenv("R2_ENDPOINT", "")
+    R2_PUBLIC_DOMAIN: str = os.getenv("R2_PUBLIC_DOMAIN", "")
+    R2_PRESIGN_UPLOAD_TTL_SECONDS: int = int(os.getenv("R2_PRESIGN_UPLOAD_TTL_SECONDS", "900"))
+    R2_PRESIGN_DOWNLOAD_TTL_SECONDS: int = int(os.getenv("R2_PRESIGN_DOWNLOAD_TTL_SECONDS", "300"))
+
+    # Safety & Cost Limits
+    MAX_GLOBAL_ACTIVE_JOBS: int = int(os.getenv("MAX_GLOBAL_ACTIVE_JOBS", "8"))
+    MAX_QUEUE_LENGTH: int = int(os.getenv("MAX_QUEUE_LENGTH", "50"))
+    MAX_DAILY_STORAGE_GROWTH_GB: float = float(os.getenv("MAX_DAILY_STORAGE_GROWTH_GB", "20.0"))
+    MONTHLY_BUDGET_ALERT_INR: float = float(os.getenv("MONTHLY_BUDGET_ALERT_INR", "5000.0"))
     
     # Stripe Payment Gateway
     STRIPE_SECRET_KEY: str = os.getenv("STRIPE_SECRET_KEY", "")

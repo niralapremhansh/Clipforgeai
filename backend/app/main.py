@@ -36,6 +36,7 @@ from app.routers import (
     projects,
     render,
     social,
+    storage,
     streams,
     system,
     thumbnails,
@@ -57,6 +58,13 @@ async def lifespan(app: FastAPI):
     logger.info("Initializing ClipForge AI database...")
     init_db()
     if os.getenv("TESTING", "false").lower() != "true":
+        try:
+            with get_db() as _db:
+                _db.execute(
+                    "UPDATE projects SET status = 'ready', error_message = 'Transcription interrupted by server restart. Click Start Transcription to retry.' WHERE status = 'transcribing'"
+                )
+        except Exception:
+            pass
         logger.info("Starting background scheduler...")
         start_scheduler()
         # Pre-warm Whisper ASR model in background thread to eliminate first-request latency
@@ -206,6 +214,7 @@ app.include_router(streams.router, prefix=settings.API_PREFIX)
 app.include_router(system.router, prefix=settings.API_PREFIX)
 app.include_router(brand_kit.router, prefix=settings.API_PREFIX)
 app.include_router(payments.router, prefix=settings.API_PREFIX)
+app.include_router(storage.router, prefix=settings.API_PREFIX)
 app.include_router(analytics.router, prefix=settings.API_PREFIX)
 app.include_router(admin.router, prefix=settings.API_PREFIX)
 app.include_router(workspaces.router, prefix=settings.API_PREFIX)

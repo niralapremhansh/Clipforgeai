@@ -513,39 +513,209 @@ def init_db():
             cur.execute("ALTER TABLE brand_kits ADD COLUMN watermark_opacity INTEGER DEFAULT 70")
         if "watermark_color" not in existing_bk_cols:
             cur.execute("ALTER TABLE brand_kits ADD COLUMN watermark_color TEXT DEFAULT '#FFFFFF'")
+
+        # Phase 3: Additive migrations for 5-tier pricing, credit ledger, R2 storage, and billing
+        def _add_col_if_missing(table: str, col: str, ddl: str) -> None:
+            cols = {r[1] for r in cur.execute(f"PRAGMA table_info({table})").fetchall()}
+            if col not in cols:
+                cur.execute(f"ALTER TABLE {table} ADD COLUMN {col} {ddl}")
+
+        _add_col_if_missing("subscription_plans", "daily_minutes_limit", "INTEGER DEFAULT 5")
+        _add_col_if_missing("subscription_plans", "max_duration_minutes", "INTEGER DEFAULT 30")
+        _add_col_if_missing("subscription_plans", "watermark_enabled", "INTEGER DEFAULT 1")
+        _add_col_if_missing("subscription_plans", "concurrency_limit", "INTEGER DEFAULT 1")
+        _add_col_if_missing("subscription_plans", "retention_days", "INTEGER DEFAULT 1")
+        _add_col_if_missing("subscription_plans", "razorpay_plan_id", "TEXT")
+
+        _add_col_if_missing("users", "daily_minutes_limit", "INTEGER DEFAULT 5")
+        _add_col_if_missing("users", "subscription_status", "TEXT DEFAULT 'active'")
+        _add_col_if_missing("users", "subscription_id", "TEXT")
+        _add_col_if_missing("users", "billing_cycle_start", "TIMESTAMP")
+        _add_col_if_missing("users", "is_suspended", "INTEGER DEFAULT 0")
+
+        _add_col_if_missing("projects", "r2_object_key", "TEXT")
+        _add_col_if_missing("projects", "expires_at", "TIMESTAMP")
+        _add_col_if_missing("projects", "storage_provider", "TEXT DEFAULT 'local'")
+        _add_col_if_missing("projects", "processing_credits_reserved", "INTEGER DEFAULT 0")
+
+        _add_col_if_missing("clips", "r2_object_key", "TEXT")
+        _add_col_if_missing("clips", "expires_at", "TIMESTAMP")
+        _add_col_if_missing("clips", "storage_provider", "TEXT DEFAULT 'local'")
+
+        _add_col_if_missing("render_jobs", "job_type", "TEXT DEFAULT 'render'")
+        _add_col_if_missing("render_jobs", "credits_reserved", "INTEGER DEFAULT 0")
+        _add_col_if_missing("render_jobs", "duration_ms", "INTEGER DEFAULT 0")
+        _add_col_if_missing("render_jobs", "cpu_seconds", "REAL DEFAULT 0")
+        _add_col_if_missing("render_jobs", "ram_peak_mb", "REAL DEFAULT 0")
+        _add_col_if_missing("render_jobs", "attempts", "INTEGER DEFAULT 0")
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS user_subscriptions (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                plan_id TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'active',
+                gateway TEXT NOT NULL DEFAULT 'razorpay',
+                gateway_subscription_id TEXT,
+                current_period_start TIMESTAMP,
+                current_period_end TIMESTAMP,
+                cancel_at_period_end INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_user_subs_user ON user_subscriptions (user_id, status);")
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS processing_reservations (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                job_id TEXT NOT NULL UNIQUE,
+                project_id TEXT,
+                plan_id TEXT NOT NULL,
+                credits_reserved INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'reserved',
+                usage_date_ist TEXT NOT NULL,
+                billing_cycle_key TEXT NOT NULL,
+                expires_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                settled_at TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_proc_res_user_date ON processing_reservations (user_id, usage_date_ist, status);")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_proc_res_user_cycle ON processing_reservations (user_id, billing_cycle_key, status);")
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS credit_ledger (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                job_id TEXT,
+                plan_id TEXT NOT NULL,
+                source_duration_seconds REAL DEFAULT 0,
+                credits_reserved INTEGER DEFAULT 0,
+                credits_consumed INTEGER DEFAULT 0,
+                credits_refunded INTEGER DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'reserved',
+                reason TEXT,
+                idempotency_key TEXT UNIQUE,
+                usage_date_ist TEXT NOT NULL,
+                billing_cycle_key TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_credit_ledger_user ON credit_ledger (user_id, created_at);")
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS storage_objects (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                project_id TEXT,
+                clip_id TEXT,
+                object_key TEXT NOT NULL UNIQUE,
+                bucket TEXT NOT NULL,
+                object_type TEXT NOT NULL DEFAULT 'source',
+                mime_type TEXT,
+                size_bytes INTEGER DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'active',
+                expires_at TIMESTAMP,
+                deleted_at TIMESTAMP,
+                delete_attempts INTEGER DEFAULT 0,
+                last_error TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+        """)
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_storage_obj_exp ON storage_objects (status, expires_at);")
+        cur.execute("CREATE INDEX IF NOT EXISTS idx_storage_obj_user ON storage_objects (user_id, status);")
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS upload_sessions (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                object_key TEXT NOT NULL UNIQUE,
+                filename TEXT NOT NULL,
+                mime_type TEXT NOT NULL,
+                expected_size_bytes INTEGER DEFAULT 0,
+                upload_id TEXT,
+                status TEXT NOT NULL DEFAULT 'pending',
+                expires_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS webhook_events (
+                id TEXT PRIMARY KEY,
+                gateway TEXT NOT NULL,
+                event_id TEXT NOT NULL UNIQUE,
+                event_type TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                signature_verified INTEGER DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'processed',
+                error_message TEXT,
+                processed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS cleanup_jobs (
+                id TEXT PRIMARY KEY,
+                objects_scanned INTEGER DEFAULT 0,
+                objects_deleted INTEGER DEFAULT 0,
+                bytes_freed INTEGER DEFAULT 0,
+                errors_count INTEGER DEFAULT 0,
+                status TEXT NOT NULL DEFAULT 'completed',
+                details_json TEXT,
+                started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+        """)
     except Exception as e:
         logger.warning(f"Schema migration warning for clips/users tables: {e}")
 
-    # Seed default subscription plans if empty
+    # Seed & migrate exact 5-tier pricing plans (non-destructive)
     try:
         cur = conn.cursor()
-        plan_count = cur.execute("SELECT COUNT(*) FROM subscription_plans").fetchone()[0]
-        if plan_count == 0:
-            import json
-            pro_features = json.dumps([
-                "500 minutes processing / mo",
-                "OpenCV Face-aware vertical tracking",
-                "Direct YouTube Shorts & Instagram auto-publishing",
-                "Persistent background scheduler",
-                "Auto B-Roll & Animated Sticker Popups",
-                "AI Caption Styles with SFX sound effects",
-                "10 GB Local Cloud Storage"
-            ])
-            agency_features = json.dumps([
-                "2,000 minutes processing / mo",
-                "Unlimited YouTube & Instagram publishing channels",
-                "Multi-client brand kits & workspace profiles",
-                "Priority background rendering concurrency",
-                "50 GB Local Cloud Storage",
-                "Priority support"
-            ])
+        import json as _json
+        five_plans = [
+            ("free", "Free", 0, 0, 2048, 150, 5, 30, "720p", 1, 1, 1,
+             _json.dumps(["5 min/day & 150 min/mo processing", "Max 30 min source video", "720p export with watermark", "1 concurrent job", "1-day file retention"])),
+            ("starter", "Starter", 24900, 300, 10240, 1800, 60, 120, "1080p", 0, 1, 3,
+             _json.dumps(["60 min/day & 1,800 min/mo processing", "Max 2 hours source video", "1080p export, no watermark", "1 concurrent job", "3-day file retention"])),
+            ("creator", "Creator", 49900, 600, 25600, 3600, 120, 240, "1080p", 0, 2, 7,
+             _json.dumps(["120 min/day & 3,600 min/mo processing", "Max 4 hours source video", "1080p export, no watermark", "2 concurrent jobs", "7-day file retention"])),
+            ("pro", "Pro", 99900, 1200, 51200, 7200, 240, 240, "1080p", 0, 3, 15,
+             _json.dumps(["240 min/day & 7,200 min/mo processing", "Max 4 hours source video", "1080p export, no watermark", "3 concurrent jobs", "15-day file retention"])),
+            ("business", "Business", 199900, 2400, 102400, 14400, 480, 240, "1080p", 0, 5, 30,
+             _json.dumps(["480 min/day & 14,400 min/mo processing", "Max 4 hours source video", "1080p export, no watermark", "5 concurrent jobs", "30-day file retention"])),
+        ]
+        for p in five_plans:
             cur.execute("""
-                INSERT OR IGNORE INTO subscription_plans (id, name, amount_inr, amount_usd, storage_mb, minutes_limit, max_export_quality, features_json, is_active)
-                VALUES
-                ('free', 'Free Forever', 0, 0, 2048, 120, '720p', '["120 min processing / mo", "Standard subtitles", "2 GB storage"]', 1),
-                ('pro', 'Pro Creator', 49900, 600, 10000, 500, '4k', ?, 1),
-                ('agency', 'Agency Studio', 149900, 1800, 50000, 2000, '4k', ?, 1);
-            """, (pro_features, agency_features))
+                INSERT INTO subscription_plans
+                    (id, name, amount_inr, amount_usd, storage_mb, minutes_limit, daily_minutes_limit, max_duration_minutes, max_export_quality, watermark_enabled, concurrency_limit, retention_days, features_json, is_active)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                ON CONFLICT(id) DO UPDATE SET
+                    name = excluded.name,
+                    amount_inr = excluded.amount_inr,
+                    amount_usd = excluded.amount_usd,
+                    storage_mb = excluded.storage_mb,
+                    minutes_limit = excluded.minutes_limit,
+                    daily_minutes_limit = excluded.daily_minutes_limit,
+                    max_duration_minutes = excluded.max_duration_minutes,
+                    max_export_quality = excluded.max_export_quality,
+                    watermark_enabled = excluded.watermark_enabled,
+                    concurrency_limit = excluded.concurrency_limit,
+                    retention_days = excluded.retention_days,
+                    features_json = excluded.features_json,
+                    is_active = 1;
+            """, p)
+        cur.execute("UPDATE subscription_plans SET is_active = 0 WHERE id = 'agency';")
 
         # Seed default platform settings if empty
         settings_count = cur.execute("SELECT COUNT(*) FROM platform_settings").fetchone()[0]

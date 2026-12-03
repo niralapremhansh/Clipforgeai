@@ -17,7 +17,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.auth import get_current_admin, hash_password
 from app.config import settings
@@ -1289,6 +1289,11 @@ class AdminPlanPricingRequest(BaseModel):
     price_usd_dollars: float
     storage_mb: int
     minutes_limit: int
+    daily_minutes_limit: Optional[int] = None
+    max_duration_minutes: Optional[int] = None
+    concurrency_limit: Optional[int] = None
+    retention_days: Optional[int] = None
+    razorpay_plan_id: Optional[str] = None
 
 
 @router.put("/plans/{plan_id}")
@@ -1297,12 +1302,12 @@ def admin_update_plan_pricing(
     req: AdminPlanPricingRequest,
     admin: dict[str, Any] = Depends(get_current_admin),
 ):
-    """Updates monthly subscription price (INR/USD) and storage/minutes quotas for free/pro/agency."""
+    """Updates monthly subscription price (INR/USD) and quotas for all 5 plans."""
     from app.services.payment_config import update_plan_pricing
 
     pid = plan_id.strip().lower()
-    if pid not in ("free", "pro", "agency"):
-        raise HTTPException(status_code=400, detail="Plan ID must be free, pro, or agency")
+    if pid not in ("free", "starter", "creator", "pro", "business"):
+        raise HTTPException(status_code=400, detail="Plan ID must be free, starter, creator, pro, or business")
     if pid == "free" and (req.price_inr_rupees != 0 or req.price_usd_dollars != 0):
         raise HTTPException(status_code=400, detail="Free plan price must remain 0")
     if req.price_inr_rupees < 0 or req.price_usd_dollars < 0 or req.storage_mb < 100 or req.minutes_limit < 10:
@@ -1319,6 +1324,11 @@ def admin_update_plan_pricing(
             amount_usd=amount_usd_cents,
             storage_mb=int(req.storage_mb),
             minutes_limit=int(req.minutes_limit),
+            daily_minutes_limit=req.daily_minutes_limit,
+            max_duration_minutes=req.max_duration_minutes,
+            concurrency_limit=req.concurrency_limit,
+            retention_days=req.retention_days,
+            razorpay_plan_id=req.razorpay_plan_id,
         )
         log_admin_action(
             admin_id=admin["id"],
@@ -1326,6 +1336,140 @@ def admin_update_plan_pricing(
             action="update_plan_pricing",
             resource_type="subscription_plans",
             resource_id=pid,
-            details=f"Updated {pid}: INR={req.price_inr_rupees}/mo, USD={req.price_usd_dollars}/mo, storage={req.storage_mb}MB, min={req.minutes_limit}",
+            details=f"Updated {pid}: INR={req.price_inr_rupees}/mo, daily={req.daily_minutes_limit}, monthly={req.minutes_limit}",
         )
         return {"success": True, "plan": plans[pid], "plans": plans}
+
+
+class AdminCreditAdjustRequest(BaseModel):
+    delta_credits: int
+    reason: str = Field(..., min_length=3, max_length=250)
+
+
+@router.get("/billing-and-costs")
+def admin_billing_and_cost_overview(admin: dict[str, Any] = Depends(get_current_admin)):
+    """Returns subscription, revenue, daily/monthly processing, R2 storage, and estimated cost metrics."""
+    from app.services.quota_service import get_ist_date_str
+    from app.config import settings
+    today_ist = get_ist_date_str()
+    month_prefix = today_ist[:7]
+
+    with get_db() as db:
+        total_users = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        plan_counts = {
+            r["subscription_tier"] or "free": r["cnt"]
+            for r in db.execute("SELECT COALESCE(subscription_tier, 'free') AS subscription_tier, COUNT(*) AS cnt FROM users GROUP BY COALESCE(subscription_tier, 'free')").fetchall()
+        }
+        active_subs = db.execute("SELECT COUNT(*) FROM user_subscriptions WHERE status = 'active'").fetchone()[0]
+        cancelled_subs = db.execute("SELECT COUNT(*) FROM user_subscriptions WHERE status = 'cancelled'").fetchone()[0]
+
+        monthly_rev_paise = db.execute(
+            "SELECT COALESCE(SUM(amount_cents), 0) FROM payments WHERE status = 'succeeded' AND currency = 'INR' AND strftime('%Y-%m', created_at) = ?",
+            (month_prefix,),
+        ).fetchone()[0] or 0
+        payment_failures = db.execute("SELECT COUNT(*) FROM payments WHERE status = 'failed'").fetchone()[0]
+
+        daily_minutes = db.execute(
+            "SELECT COALESCE(SUM(credits_reserved), 0) FROM processing_reservations WHERE usage_date_ist = ? AND status IN ('reserved', 'consumed')",
+            (today_ist,),
+        ).fetchone()[0] or 0
+        monthly_minutes = db.execute(
+            "SELECT COALESCE(SUM(credits_reserved), 0) FROM processing_reservations WHERE billing_cycle_key LIKE ? AND status IN ('reserved', 'consumed')",
+            (f"{month_prefix}%",),
+        ).fetchone()[0] or 0
+        total_video_hours = round(float(db.execute("SELECT COALESCE(SUM(duration_seconds), 0) / 3600.0 FROM projects").fetchone()[0] or 0.0), 2)
+        avg_render_ms = round(float(db.execute("SELECT COALESCE(AVG(duration_ms), 0) FROM render_jobs WHERE duration_ms > 0").fetchone()[0] or 0.0), 1)
+        failed_jobs = db.execute("SELECT COUNT(*) FROM projects WHERE status = 'failed'").fetchone()[0]
+
+        r2_bytes = db.execute("SELECT COALESCE(SUM(size_bytes), 0) FROM storage_objects WHERE status = 'active'").fetchone()[0] or 0
+        r2_gb = round(r2_bytes / (1024 ** 3), 4)
+        billable_r2_gb = max(0.0, r2_gb - 10.0)  # 10 GB-month free tier
+        est_r2_usd = round(billable_r2_gb * 0.015, 4)
+
+        recent_ledger = [dict(r) for r in db.execute("SELECT * FROM credit_ledger ORDER BY created_at DESC LIMIT 25").fetchall()]
+        recent_cleanups = [dict(r) for r in db.execute("SELECT * FROM cleanup_jobs ORDER BY started_at DESC LIMIT 10").fetchall()]
+
+    return {
+        "users": {
+            "total": total_users,
+            "free": plan_counts.get("free", 0),
+            "paid_by_plan": {k: plan_counts.get(k, 0) for k in ("starter", "creator", "pro", "business")},
+        },
+        "subscriptions": {
+            "active": active_subs,
+            "cancelled": cancelled_subs,
+            "monthly_revenue_inr": round(monthly_rev_paise / 100.0, 2),
+            "payment_failures": payment_failures,
+        },
+        "processing": {
+            "daily_minutes": daily_minutes,
+            "monthly_minutes": monthly_minutes,
+            "total_processed_hours": total_video_hours,
+            "avg_render_ms": avg_render_ms,
+            "failed_jobs": failed_jobs,
+        },
+        "storage_and_costs": {
+            "r2_active_gb": r2_gb,
+            "r2_free_tier_gb": 10.0,
+            "estimated_r2_monthly_usd": est_r2_usd,
+            "cost_note": "Estimated from stored bytes minus 10 GB free allowance ($0.015/GB-month); Railway compute requires Railway dashboard metrics.",
+            "safety_limits": {
+                "max_upload_size_mb": settings.MAX_UPLOAD_SIZE_MB,
+                "max_global_active_jobs": settings.MAX_GLOBAL_ACTIVE_JOBS,
+                "max_queue_length": settings.MAX_QUEUE_LENGTH,
+                "monthly_budget_alert_inr": settings.MONTHLY_BUDGET_ALERT_INR,
+            },
+        },
+        "credit_ledger": recent_ledger,
+        "cleanup_history": recent_cleanups,
+    }
+
+
+@router.post("/users/{user_id}/adjust-credits")
+def admin_adjust_user_credits(
+    user_id: str,
+    req: AdminCreditAdjustRequest,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    from app.services.quota_service import admin_adjust_credits
+    with get_db() as db:
+        res = admin_adjust_credits(db, admin["id"], user_id, req.delta_credits, req.reason)
+    return {"success": True, **res}
+
+
+@router.post("/users/{user_id}/suspend")
+def admin_toggle_user_suspension(
+    user_id: str,
+    suspended: bool = True,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    if user_id == admin["id"]:
+        raise HTTPException(status_code=400, detail="Cannot suspend your own admin account")
+    with get_db() as db:
+        cur = db.execute("UPDATE users SET is_suspended = ? WHERE id = ?", (1 if suspended else 0, user_id))
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="User not found")
+        log_admin_action(admin["id"], admin["email"], "suspend_user" if suspended else "unsuspend_user", "user", user_id, f"suspended={suspended}")
+    return {"success": True, "user_id": user_id, "is_suspended": suspended}
+
+
+@router.post("/jobs/{project_id}/retry")
+def admin_retry_failed_job(
+    project_id: str,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    import threading
+    from app.routers.transcription import run_transcription_background
+    with get_db() as db:
+        proj = db.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+        if not proj:
+            raise HTTPException(status_code=404, detail="Project not found")
+        p = dict(proj)
+        db.execute("UPDATE projects SET status = 'transcribing', error_message = NULL WHERE id = ?", (project_id,))
+    threading.Thread(
+        target=run_transcription_background,
+        args=(project_id, p["file_path"], p["user_id"]),
+        daemon=True,
+    ).start()
+    log_admin_action(admin["id"], admin["email"], "retry_job", "project", project_id, "Retried failed transcription job")
+    return {"success": True, "project_id": project_id, "status": "transcribing"}

@@ -189,6 +189,17 @@ def execute_render_job(clip_id: str, options: dict[str, Any]):
                     face_keyframes = options["face_keyframes"]
 
                 db.execute("UPDATE clips SET status = 'rendering', render_progress = 25 WHERE id = ?", (clip_id,))
+                from app.services.quota_service import resolve_plan_details
+                plan_info = resolve_plan_details({"subscription_tier": clip.get("subscription_tier"), "role": clip.get("role")}, db=db)
+                plan_max_res = str(plan_info.get("max_export_quality") or "1080p").lower()
+                if plan_info.get("watermark_enabled") and not caption_style.get("watermark_text"):
+                    caption_style["watermark_text"] = "ClipForge AI"
+                retention_days = int(plan_info.get("retention_days") or 1)
+
+            import time as _time, psutil as _psutil
+            _t0 = _time.monotonic()
+            requested_res = str(options.get("target_resolution") or caption_style.get("target_resolution") or plan_max_res).lower()
+            effective_res = "720p" if plan_max_res == "720p" else ("1080p" if requested_res in ("4k", "1080p") else requested_res)
 
             # Execute render OUTSIDE the database lock to allow concurrent requests
             render_result = render_clip(
@@ -207,8 +218,24 @@ def execute_render_job(clip_id: str, options: dict[str, Any]):
                 face_keyframes=face_keyframes,
                 camera_animation=options.get("camera_animation") or caption_style.get("camera_animation"),
                 transition=options.get("transition") or caption_style.get("transition"),
-                target_resolution=str(options.get("target_resolution") or caption_style.get("target_resolution") or "4k")
+                target_resolution=effective_res
             )
+            elapsed_ms = int((_time.monotonic() - _t0) * 1000)
+            ram_mb = round(_psutil.Process().memory_info().rss / (1024 * 1024), 2)
+
+            r2_key = None
+            storage_provider = "local"
+            from app.services.r2_storage import build_user_object_key, is_r2_configured, upload_file_to_r2
+            if is_r2_configured() and Path(render_result["output_path"]).exists():
+                try:
+                    r2_key = build_user_object_key(clip["user_id"], clip_id, out_filename, kind="clips")
+                    upload_file_to_r2(Path(render_result["output_path"]), r2_key, content_type="video/mp4")
+                    storage_provider = "r2"
+                    Path(render_result["output_path"]).unlink(missing_ok=True)
+                except Exception as r2_err:
+                    logger.warning(f"R2 upload fallback to local for clip {clip_id}: {r2_err}")
+                    r2_key = None
+                    storage_provider = "local"
 
             with get_db() as db:
                 db.execute("""
@@ -216,11 +243,23 @@ def execute_render_job(clip_id: str, options: dict[str, Any]):
                     SET status = 'ready',
                         rendered_file_path = ?,
                         rendered_file_size = ?,
+                        r2_object_key = ?,
+                        storage_provider = ?,
+                        expires_at = datetime('now', ?),
                         render_progress = 100,
                         error_message = NULL,
                         updated_at = CURRENT_TIMESTAMP
                     WHERE id = ?;
-                """, (render_result["output_path"], render_result["file_size_bytes"], clip_id))
+                """, (render_result["output_path"], render_result["file_size_bytes"], r2_key, storage_provider, f"+{retention_days} days", clip_id))
+                db.execute("""
+                    INSERT INTO render_jobs (id, clip_id, user_id, status, progress, duration_ms, ram_peak_mb, completed_at)
+                    VALUES (?, ?, ?, 'completed', 100, ?, ?, CURRENT_TIMESTAMP)
+                """, (f"rjob_{uuid.uuid4().hex[:14]}", clip_id, clip["user_id"], elapsed_ms, ram_mb))
+                if r2_key:
+                    db.execute("""
+                        INSERT OR REPLACE INTO storage_objects (id, user_id, project_id, clip_id, object_key, bucket, object_type, mime_type, size_bytes, status, expires_at)
+                        VALUES (?, ?, ?, ?, ?, ?, 'clip', 'video/mp4', ?, 'active', datetime('now', ?))
+                    """, (f"obj_{uuid.uuid4().hex[:14]}", clip["user_id"], clip["project_id"], clip_id, r2_key, settings.R2_BUCKET_NAME, render_result["file_size_bytes"], f"+{retention_days} days"))
 
             logger.info(f"Clip {clip_id} successfully rendered to {out_path}.")
 
@@ -457,6 +496,17 @@ def download_clip_video(
                     (start, end, round(end - start, 2), clip_id),
                 )
                 db.commit()
+
+    # Direct Cloudflare R2 download if clip is stored in R2 and no boundary change was requested
+    if clip.get("r2_object_key") and not bounds_changed:
+        from app.services.r2_storage import generate_presigned_get_url, is_r2_configured
+        if is_r2_configured():
+            from fastapi.responses import RedirectResponse
+            signed_url = generate_presigned_get_url(
+                clip["r2_object_key"],
+                download_filename=f"{clip.get('title') or clip_id}.mp4",
+            )
+            return RedirectResponse(url=signed_url, status_code=302)
 
     file_path = Path(clip["rendered_file_path"]) if clip.get("rendered_file_path") else None
     eff_start = start if (start is not None and end is not None and end > start) else float(clip.get("start_time") or 0)

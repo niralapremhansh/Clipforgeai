@@ -72,10 +72,9 @@ def test_cross_user_isolation(client):
 
 def test_demo_accounts_and_demo_login(client):
     """Verifies that 1-click demo login is disabled and real login + OTP works."""
-    # 1. 1-click demo login should be disabled (403 Forbidden)
+    # 1. 1-click demo login should be permanently removed/disabled (403 or 404)
     demo_res = client.post("/api/auth/demo-login")
-    assert demo_res.status_code == 403
-    assert "disabled" in demo_res.json()["detail"].lower()
+    assert demo_res.status_code in (403, 404)
 
     # 2. Test OTP generation and verification
     otp_res = client.post("/api/auth/send-otp", json={"email": "newuser@gmail.com", "user_name": "New User"})

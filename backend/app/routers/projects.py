@@ -84,7 +84,7 @@ async def upload_video(
     initial_status = "transcribing" if auto_transcribe else "uploaded"
 
     with get_db() as db:
-        from app.services.quota_service import enforce_upload_quota
+        from app.services.quota_service import enforce_upload_quota, reserve_processing_credits, resolve_plan_details
         try:
             enforce_upload_quota(
                 db,
@@ -92,6 +92,18 @@ async def upload_video(
                 added_bytes=int(meta.get("size_bytes") or bytes_written or 0),
                 added_minutes=float(meta.get("duration_seconds") or 0) / 60.0,
             )
+            plan_info = resolve_plan_details(current_user, db=db)
+            retention_days = int(plan_info.get("retention_days") or 1)
+            credits_reserved = 0
+            if auto_transcribe:
+                res = reserve_processing_credits(
+                    db,
+                    current_user,
+                    job_id=f"transcribe:{project_id}",
+                    duration_seconds=float(meta.get("duration_seconds") or 60.0),
+                    project_id=project_id,
+                )
+                credits_reserved = int(res.get("credits_reserved") or 0)
         except HTTPException:
             destination_path.unlink(missing_ok=True)
             raise
@@ -100,13 +112,14 @@ async def upload_video(
             INSERT INTO projects (
                 id, user_id, title, description, original_filename, file_path,
                 file_size_bytes, duration_seconds, width, height, fps,
-                video_codec, audio_codec, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                video_codec, audio_codec, status, expires_at, processing_credits_reserved
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', ?), ?);
         """, (
             project_id, current_user["id"], project_title, description, filename,
             str(destination_path), meta["size_bytes"], meta["duration_seconds"],
             meta["width"], meta["height"], meta["fps"],
-            meta["video_codec"], meta["audio_codec"], initial_status
+            meta["video_codec"], meta["audio_codec"], initial_status,
+            f"+{retention_days} days", credits_reserved
         ))
 
         proj_row = db.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
@@ -134,6 +147,12 @@ async def import_video_url(
     probes media with ffprobe, and initializes project.
     """
     check_rate_limit(f"import:{current_user['id']}", max_attempts=10, window_seconds=600)
+
+    # Pre-check user quota before spending time downloading external videos
+    with get_db() as db:
+        from app.services.quota_service import enforce_upload_quota
+        enforce_upload_quota(db, current_user, added_bytes=0, added_minutes=0.0)
+
     project_id = str(uuid.uuid4())
     safe_filename = f"{project_id}_imported.mp4"
     user_upload_dir = settings.UPLOAD_PATH / current_user["id"]
@@ -177,7 +196,7 @@ async def import_video_url(
     initial_status = "transcribing" if req.auto_transcribe else "ready"
 
     with get_db() as db:
-        from app.services.quota_service import enforce_upload_quota
+        from app.services.quota_service import enforce_upload_quota, reserve_processing_credits, resolve_plan_details
         try:
             enforce_upload_quota(
                 db,
@@ -185,6 +204,18 @@ async def import_video_url(
                 added_bytes=int(bytes_written or 0),
                 added_minutes=float(meta.get("duration") or meta.get("duration_seconds") or 0) / 60.0,
             )
+            plan_info = resolve_plan_details(current_user, db=db)
+            retention_days = int(plan_info.get("retention_days") or 1)
+            credits_reserved = 0
+            if req.auto_transcribe:
+                res = reserve_processing_credits(
+                    db,
+                    current_user,
+                    job_id=f"transcribe:{project_id}",
+                    duration_seconds=float(meta.get("duration") or meta.get("duration_seconds") or 60.0),
+                    project_id=project_id,
+                )
+                credits_reserved = int(res.get("credits_reserved") or 0)
         except HTTPException:
             destination_path.unlink(missing_ok=True)
             raise
@@ -194,8 +225,9 @@ async def import_video_url(
             INSERT INTO projects (
                 id, user_id, title, description, original_filename,
                 file_path, file_size_bytes, duration_seconds,
-                width, height, fps, video_codec, audio_codec, status
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                width, height, fps, video_codec, audio_codec, status,
+                expires_at, processing_credits_reserved
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now', ?), ?)
             """,
             (
                 project_id,
@@ -211,7 +243,9 @@ async def import_video_url(
                 meta["fps"],
                 meta["video_codec"],
                 meta["audio_codec"],
-                initial_status
+                initial_status,
+                f"+{retention_days} days",
+                credits_reserved,
             )
         )
 
@@ -223,7 +257,7 @@ async def import_video_url(
         clean_lang = None if not req.language or req.language.lower() in ("auto", "none") else req.language.strip().lower()
         t = threading.Thread(
             target=run_transcription_background,
-            args=(project_id, str(destination_path), current_user["id"], clean_lang, req.speed_mode or "balanced"),
+            args=(project_id, str(destination_path), current_user["id"], clean_lang, req.speed_mode or "fast"),
             daemon=True
         )
         t.start()

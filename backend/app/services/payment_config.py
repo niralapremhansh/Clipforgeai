@@ -14,36 +14,88 @@ from app.services.token_crypto import decrypt_token, encrypt_token
 DEFAULT_PLANS: dict[str, dict[str, Any]] = {
     "free": {
         "id": "free",
-        "name": "Free Forever",
+        "name": "Free",
         "amount_inr": 0,
         "amount_usd": 0,
         "currency_inr": "INR",
         "currency_usd": "USD",
         "storage_mb": 2048,
-        "minutes": 120,
+        "daily_minutes_limit": 5,
+        "minutes": 150,
+        "max_duration_minutes": 30,
         "max_export_quality": "720p",
+        "watermark_enabled": True,
+        "concurrency_limit": 1,
+        "retention_days": 1,
+        "razorpay_plan_id": "",
     },
-    "pro": {
-        "id": "pro",
-        "name": "Pro Creator",
+    "starter": {
+        "id": "starter",
+        "name": "Starter",
+        "amount_inr": 24900,
+        "amount_usd": 300,
+        "currency_inr": "INR",
+        "currency_usd": "USD",
+        "storage_mb": 10240,
+        "daily_minutes_limit": 60,
+        "minutes": 1800,
+        "max_duration_minutes": 120,
+        "max_export_quality": "1080p",
+        "watermark_enabled": False,
+        "concurrency_limit": 1,
+        "retention_days": 3,
+        "razorpay_plan_id": "",
+    },
+    "creator": {
+        "id": "creator",
+        "name": "Creator",
         "amount_inr": 49900,
         "amount_usd": 600,
         "currency_inr": "INR",
         "currency_usd": "USD",
-        "storage_mb": 10000,
-        "minutes": 500,
-        "max_export_quality": "4k",
+        "storage_mb": 25600,
+        "daily_minutes_limit": 120,
+        "minutes": 3600,
+        "max_duration_minutes": 240,
+        "max_export_quality": "1080p",
+        "watermark_enabled": False,
+        "concurrency_limit": 2,
+        "retention_days": 7,
+        "razorpay_plan_id": "",
     },
-    "agency": {
-        "id": "agency",
-        "name": "Agency Studio",
-        "amount_inr": 149900,
-        "amount_usd": 1800,
+    "pro": {
+        "id": "pro",
+        "name": "Pro",
+        "amount_inr": 99900,
+        "amount_usd": 1200,
         "currency_inr": "INR",
         "currency_usd": "USD",
-        "storage_mb": 50000,
-        "minutes": 2000,
-        "max_export_quality": "4k",
+        "storage_mb": 51200,
+        "daily_minutes_limit": 240,
+        "minutes": 7200,
+        "max_duration_minutes": 240,
+        "max_export_quality": "1080p",
+        "watermark_enabled": False,
+        "concurrency_limit": 3,
+        "retention_days": 15,
+        "razorpay_plan_id": "",
+    },
+    "business": {
+        "id": "business",
+        "name": "Business",
+        "amount_inr": 199900,
+        "amount_usd": 2400,
+        "currency_inr": "INR",
+        "currency_usd": "USD",
+        "storage_mb": 102400,
+        "daily_minutes_limit": 480,
+        "minutes": 14400,
+        "max_duration_minutes": 240,
+        "max_export_quality": "1080p",
+        "watermark_enabled": False,
+        "concurrency_limit": 5,
+        "retention_days": 30,
+        "razorpay_plan_id": "",
     },
 }
 
@@ -53,7 +105,14 @@ def get_active_plans(db: Any) -> dict[str, dict[str, Any]]:
     plans = {k: dict(v) for k, v in DEFAULT_PLANS.items()}
     try:
         rows = db.execute(
-            "SELECT id, name, amount_inr, amount_usd, storage_mb, minutes_limit, max_export_quality, features_json FROM subscription_plans"
+            """
+            SELECT id, name, amount_inr, amount_usd, storage_mb, minutes_limit,
+                   daily_minutes_limit, max_duration_minutes, max_export_quality,
+                   watermark_enabled, concurrency_limit, retention_days, razorpay_plan_id,
+                   features_json, is_active
+            FROM subscription_plans
+            WHERE is_active = 1
+            """
         ).fetchall()
         for r in rows:
             pid = (r["id"] or "").lower()
@@ -63,6 +122,12 @@ def get_active_plans(db: Any) -> dict[str, dict[str, Any]]:
                 plans[pid]["amount_usd"] = int(r["amount_usd"] if r["amount_usd"] is not None else plans[pid]["amount_usd"])
                 plans[pid]["storage_mb"] = int(r["storage_mb"] if r["storage_mb"] is not None else plans[pid]["storage_mb"])
                 plans[pid]["minutes"] = int(r["minutes_limit"] if r["minutes_limit"] is not None else plans[pid]["minutes"])
+                plans[pid]["daily_minutes_limit"] = int(r["daily_minutes_limit"] if r["daily_minutes_limit"] is not None else plans[pid]["daily_minutes_limit"])
+                plans[pid]["max_duration_minutes"] = int(r["max_duration_minutes"] if r["max_duration_minutes"] is not None else plans[pid]["max_duration_minutes"])
+                plans[pid]["watermark_enabled"] = bool(r["watermark_enabled"]) if r["watermark_enabled"] is not None else plans[pid]["watermark_enabled"]
+                plans[pid]["concurrency_limit"] = int(r["concurrency_limit"] if r["concurrency_limit"] is not None else plans[pid]["concurrency_limit"])
+                plans[pid]["retention_days"] = int(r["retention_days"] if r["retention_days"] is not None else plans[pid]["retention_days"])
+                plans[pid]["razorpay_plan_id"] = r["razorpay_plan_id"] or ""
                 if r["max_export_quality"]:
                     plans[pid]["max_export_quality"] = r["max_export_quality"]
                 if r["features_json"]:
@@ -82,21 +147,51 @@ def update_plan_pricing(
     amount_usd: int,
     storage_mb: int,
     minutes_limit: int,
+    daily_minutes_limit: int | None = None,
+    max_duration_minutes: int | None = None,
+    concurrency_limit: int | None = None,
+    retention_days: int | None = None,
+    watermark_enabled: bool | None = None,
+    razorpay_plan_id: str | None = None,
 ) -> dict[str, dict[str, Any]]:
     pid = plan_id.strip().lower()
     if pid not in DEFAULT_PLANS:
         raise ValueError("Invalid plan ID")
+    base = DEFAULT_PLANS[pid]
     db.execute(
         """
-        INSERT INTO subscription_plans (id, name, amount_inr, amount_usd, storage_mb, minutes_limit, max_export_quality, is_active)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+        INSERT INTO subscription_plans
+            (id, name, amount_inr, amount_usd, storage_mb, minutes_limit,
+             daily_minutes_limit, max_duration_minutes, max_export_quality,
+             watermark_enabled, concurrency_limit, retention_days, razorpay_plan_id, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
         ON CONFLICT(id) DO UPDATE SET
             amount_inr = excluded.amount_inr,
             amount_usd = excluded.amount_usd,
             storage_mb = excluded.storage_mb,
-            minutes_limit = excluded.minutes_limit
+            minutes_limit = excluded.minutes_limit,
+            daily_minutes_limit = excluded.daily_minutes_limit,
+            max_duration_minutes = excluded.max_duration_minutes,
+            watermark_enabled = excluded.watermark_enabled,
+            concurrency_limit = excluded.concurrency_limit,
+            retention_days = excluded.retention_days,
+            razorpay_plan_id = COALESCE(NULLIF(excluded.razorpay_plan_id, ''), subscription_plans.razorpay_plan_id)
         """,
-        (pid, DEFAULT_PLANS[pid]["name"], amount_inr, amount_usd, storage_mb, minutes_limit, DEFAULT_PLANS[pid]["max_export_quality"]),
+        (
+            pid,
+            base["name"],
+            amount_inr,
+            amount_usd,
+            storage_mb,
+            minutes_limit,
+            daily_minutes_limit if daily_minutes_limit is not None else base["daily_minutes_limit"],
+            max_duration_minutes if max_duration_minutes is not None else base["max_duration_minutes"],
+            base["max_export_quality"],
+            int(watermark_enabled) if watermark_enabled is not None else int(base["watermark_enabled"]),
+            concurrency_limit if concurrency_limit is not None else base["concurrency_limit"],
+            retention_days if retention_days is not None else base["retention_days"],
+            razorpay_plan_id if razorpay_plan_id is not None else base["razorpay_plan_id"],
+        ),
     )
     return get_active_plans(db)
 

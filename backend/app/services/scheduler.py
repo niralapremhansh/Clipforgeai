@@ -235,14 +235,34 @@ def process_due_posts():
                         WHERE id = ?;
                     """, (new_status, str(e)[:300], post_id))
 
+def _run_housekeeping():
+    """Runs R2 retention cleanup and stale credit reservation recovery."""
+    try:
+        from app.services.r2_storage import run_retention_cleanup
+        from app.services.quota_service import refund_reserved_credits
+        with get_db() as conn:
+            stale_rows = conn.execute(
+                "SELECT job_id FROM processing_reservations WHERE status = 'reserved' AND expires_at IS NOT NULL AND datetime(expires_at) <= datetime('now') LIMIT 25"
+            ).fetchall()
+            for r in stale_rows:
+                refund_reserved_credits(conn, r["job_id"], reason="stale_reservation_timeout")
+            run_retention_cleanup(conn)
+    except Exception as e:
+        logger.warning(f"Scheduler housekeeping notice: {e}")
+
+
 def _scheduler_loop():
     """Background worker loop executing every 10 seconds."""
     logger.info("Persistent background scheduler loop started.")
+    tick = 0
     while _scheduler_running:
         try:
             process_due_posts()
+            if tick % 180 == 0:
+                _run_housekeeping()
         except Exception as e:
             logger.error(f"Scheduler exception: {e}")
+        tick += 1
         time.sleep(10)
     logger.info("Persistent background scheduler loop stopped.")
 

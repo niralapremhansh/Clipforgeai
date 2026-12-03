@@ -25,18 +25,24 @@ export default function DashboardOverviewPage() {
   const { user, token } = useAuth();
   const [analytics, setAnalytics] = useState<any>(null);
   const [recentProjects, setRecentProjects] = useState<any[]>([]);
+  const [subscription, setSubscription] = useState<any>(null);
+  const [storageObjects, setStorageObjects] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadData() {
       if (!token) return;
       try {
-        const [statsRes, projRes] = await Promise.all([
+        const [statsRes, projRes, subRes, objRes] = await Promise.all([
           api.get("/analytics/overview"),
-          api.get("/projects?limit=5")
+          api.get("/projects?limit=5"),
+          api.get("/payments/subscription").catch(() => ({ data: null })),
+          api.get("/storage/objects").catch(() => ({ data: { objects: [] } })),
         ]);
         setAnalytics(statsRes.data);
         setRecentProjects(projRes.data.items || []);
+        setSubscription(subRes.data);
+        setStorageObjects(objRes.data?.objects || []);
       } catch (e: any) {
         if (e?.response?.status !== 401) {
           console.error("Failed to load dashboard data", e);
@@ -74,6 +80,68 @@ export default function DashboardOverviewPage() {
             </Link>
           </div>
         </div>
+
+        {/* Subscription, Daily/Monthly Quotas & Storage Retention */}
+        {subscription?.usage && (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/90 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-indigo-400">
+                    Current Plan: {subscription.tier}
+                  </span>
+                  <span className="rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-bold text-emerald-300 uppercase">
+                    {subscription.subscription_status || "active"}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Daily reset at 00:00 IST &bull; Concurrency: {subscription.usage.active_jobs_count ?? 0}/{subscription.usage.concurrency_limit ?? 1} active jobs &bull; Retention: {subscription.usage.retention_days ?? 1} day(s)
+                </p>
+              </div>
+              <Link
+                href="/pricing"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-500/40 bg-indigo-500/15 px-3.5 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-500/25 transition"
+              >
+                <span>Upgrade Plan</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                <div className="text-slate-400">Daily Processing</div>
+                <div className="mt-1 text-lg font-bold text-white">
+                  {subscription.usage.daily_minutes_used} / {subscription.usage.is_unlimited ? "∞" : `${subscription.usage.daily_minutes_limit} min`}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  Remaining today: {subscription.usage.is_unlimited ? "Unlimited" : `${subscription.usage.daily_minutes_remaining} min`}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                <div className="text-slate-400">Monthly Processing</div>
+                <div className="mt-1 text-lg font-bold text-white">
+                  {subscription.usage.monthly_minutes_used} / {subscription.usage.is_unlimited ? "∞" : `${subscription.usage.monthly_minutes_limit} min`}
+                </div>
+                <div className="text-[11px] text-slate-400 mt-0.5">
+                  Remaining cycle: {subscription.usage.is_unlimited ? "Unlimited" : `${subscription.usage.monthly_minutes_remaining} min`}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5">
+                <div className="text-slate-400">Cloud Storage &amp; Expiration</div>
+                <div className="mt-1 text-lg font-bold text-white">
+                  {subscription.usage.storage_mb_used} / {subscription.usage.is_unlimited ? "∞" : `${subscription.usage.storage_limit_mb} MB`}
+                </div>
+                <div className="text-[11px] text-amber-300/90 mt-0.5">
+                  {storageObjects.length > 0 && storageObjects[0].expires_at
+                    ? `Next expiry: ${new Date(storageObjects[0].expires_at).toLocaleDateString()}`
+                    : `Auto-expires after ${subscription.usage.retention_days ?? 1} day(s)`}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Analytics Top Metric Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">

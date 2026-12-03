@@ -87,71 +87,97 @@ export default function PricingPage() {
     }
   }, []);
 
+  const formatPlanPriceINR = (paise: number) => `₹${Math.round(paise / 100).toLocaleString("en-IN")}`;
+  const formatPlanPriceUSD = (cents: number) => {
+    const u = cents / 100;
+    return `$${u % 1 === 0 ? u.toFixed(0) : u.toFixed(2)}`;
+  };
+  const buildPlanCard = (
+    id: string,
+    defaults: {
+      name: string;
+      amount_inr: number;
+      amount_usd: number;
+      daily_minutes_limit: number;
+      minutes: number;
+      max_duration_minutes: number;
+      max_export_quality: string;
+      watermark_enabled: boolean;
+      concurrency_limit: number;
+      retention_days: number;
+    },
+    desc: string,
+    cta: string,
+    badge: string | null = null,
+    highlight: boolean = false
+  ) => {
+    const lp = livePlans?.[id] || {};
+    const daily = lp.daily_minutes_limit ?? defaults.daily_minutes_limit;
+    const monthly = lp.minutes ?? defaults.minutes;
+    const maxDur = lp.max_duration_minutes ?? defaults.max_duration_minutes;
+    const quality = lp.max_export_quality ?? defaults.max_export_quality;
+    const watermark = lp.watermark_enabled ?? defaults.watermark_enabled;
+    const concurrency = lp.concurrency_limit ?? defaults.concurrency_limit;
+    const retention = lp.retention_days ?? defaults.retention_days;
+    const inr = lp.amount_inr ?? defaults.amount_inr;
+    const usd = lp.amount_usd ?? defaults.amount_usd;
+    const durLabel = maxDur >= 60 ? `${Math.round(maxDur / 60)} hours` : `${maxDur} min`;
+
+    return {
+      id,
+      name: lp.name || defaults.name,
+      priceINR: formatPlanPriceINR(inr),
+      priceUSD: formatPlanPriceUSD(usd),
+      period: id === "free" ? "forever" : "per month",
+      desc,
+      badge,
+      highlight,
+      cta,
+      features: [
+        `${daily} min/day & ${monthly.toLocaleString("en-IN")} min/mo source processing`,
+        `Max ${durLabel} source video duration`,
+        `${quality} export resolution`,
+        watermark ? "ClipForge watermark included" : "No watermark on exports",
+        `${concurrency} concurrent processing job${concurrency > 1 ? "s" : ""}`,
+        `${retention}-day cloud file retention`,
+      ],
+    };
+  };
+
   const plans = [
-    {
-      id: "free",
-      name: livePlans?.free?.name || "Free Forever",
-      priceINR: "₹0",
-      priceUSD: "$0",
-      period: "forever",
-      desc: "Perfect for personal creators and trying out local AI clipping.",
-      badge: null,
-      features: [
-        `${livePlans?.free?.minutes ?? 120} minutes local video processing / mo`,
-        "Unlimited 1080p vertical exports (9:16)",
-        "Faster-Whisper Hindi & English transcription",
-        "Automated word-highlight karaoke subtitles",
-        "Manual YouTube Shorts download & upload",
-        "1 Brand Kit & Watermark preset",
-        `${Math.round(((livePlans?.free?.storage_mb ?? 2048) / 1024) * 10) / 10} GB Local Storage allocation`
-      ],
-      cta: "Get Started Free",
-      highlight: false
-    },
-    {
-      id: "pro",
-      name: livePlans?.pro?.name || "Pro Creator",
-      priceINR: `₹${Math.round((livePlans?.pro?.amount_inr ?? 49900) / 100)}`,
-      priceUSD: `$${(() => { const u = (livePlans?.pro?.amount_usd ?? 600) / 100; return u % 1 === 0 ? u.toFixed(0) : u.toFixed(2); })()}`,
-      period: "per month",
-      desc: "For active YouTubers, podcasters & growing content creators.",
-      badge: "Most Popular",
-      features: [
-        `${livePlans?.pro?.minutes ?? 500} minutes processing / mo`,
-        "OpenCV Face-aware intelligent vertical tracking",
-        "Direct YouTube Shorts & Instagram auto-publishing",
-        "Auto B-Roll & Animated Sticker Popups",
-        "AI Caption Styles with SFX sound effects",
-        "AI Content Assistant (5 titles, 3 hooks, hashtags)",
-        "Custom thumbnail generator with text overlays",
-        "Batch export with one-click ZIP download",
-        "10 GB Local Storage allocation"
-      ],
-      cta: "Upgrade to Pro",
-      highlight: true
-    },
-    {
-      id: "agency",
-      name: livePlans?.agency?.name || "Agency Studio",
-      priceINR: `₹${Math.round((livePlans?.agency?.amount_inr ?? 149900) / 100).toLocaleString("en-IN")}`,
-      priceUSD: `$${(() => { const u = (livePlans?.agency?.amount_usd ?? 1800) / 100; return u % 1 === 0 ? u.toFixed(0) : u.toFixed(2); })()}`,
-      period: "per month",
-      desc: "For video editors, agencies & educators managing multiple channels.",
-      badge: "Best Value",
-      features: [
-        `${livePlans?.agency?.minutes ?? 2000} minutes processing / mo`,
-        "Multi-account YouTube & Instagram publishing channels",
-        "Multiple brand kits & client workspace profiles",
-        "Auto B-Roll, Stickers & SFX Audio layers",
-        "Lecture-to-Shorts & Educational MCQ generator",
-        "Priority background worker queue concurrency",
-        "Full CSV analytics exports",
-        `${Math.round(((livePlans?.agency?.storage_mb ?? 50000) / 1024) * 10) / 10} GB Storage allocation`,
-        "Priority email & WhatsApp support"
-      ],
-      cta: "Upgrade to Studio",
-      highlight: false
-    }
+    buildPlanCard(
+      "free",
+      { name: "Free", amount_inr: 0, amount_usd: 0, daily_minutes_limit: 5, minutes: 150, max_duration_minutes: 30, max_export_quality: "720p", watermark_enabled: true, concurrency_limit: 1, retention_days: 1 },
+      "Try AI clipping & subtitles at zero cost.",
+      "Get Started Free"
+    ),
+    buildPlanCard(
+      "starter",
+      { name: "Starter", amount_inr: 24900, amount_usd: 300, daily_minutes_limit: 60, minutes: 1800, max_duration_minutes: 120, max_export_quality: "1080p", watermark_enabled: false, concurrency_limit: 1, retention_days: 3 },
+      "For new creators publishing daily Shorts & Reels.",
+      "Upgrade to Starter"
+    ),
+    buildPlanCard(
+      "creator",
+      { name: "Creator", amount_inr: 49900, amount_usd: 600, daily_minutes_limit: 120, minutes: 3600, max_duration_minutes: 240, max_export_quality: "1080p", watermark_enabled: false, concurrency_limit: 2, retention_days: 7 },
+      "For active YouTubers & podcasters scaling reach.",
+      "Upgrade to Creator",
+      "Most Popular",
+      true
+    ),
+    buildPlanCard(
+      "pro",
+      { name: "Pro", amount_inr: 99900, amount_usd: 1200, daily_minutes_limit: 240, minutes: 7200, max_duration_minutes: 240, max_export_quality: "1080p", watermark_enabled: false, concurrency_limit: 3, retention_days: 15 },
+      "For high-volume channels and multi-hour podcasts.",
+      "Upgrade to Pro"
+    ),
+    buildPlanCard(
+      "business",
+      { name: "Business", amount_inr: 199900, amount_usd: 2400, daily_minutes_limit: 480, minutes: 14400, max_duration_minutes: 240, max_export_quality: "1080p", watermark_enabled: false, concurrency_limit: 5, retention_days: 30 },
+      "For agencies & studios managing high daily volume.",
+      "Upgrade to Business",
+      "Best Value"
+    ),
   ];
 
   const handlePlanClick = (plan: any) => {
@@ -179,24 +205,34 @@ export default function PricingPage() {
     setProcessingPayment(true);
     try {
       if (paymentGateway === "razorpay") {
-        // Step 1: Create Razorpay Order
         const orderRes = await api.post("/payments/razorpay/create-order", {
           plan_id: selectedPlan.id
         });
         const orderData = orderRes.data;
-
-        // Step 2: Auto-verify or prompt simulated test
-        const verifyRes = await api.post("/payments/razorpay/verify", {
-          razorpay_order_id: orderData.order_id,
-          razorpay_payment_id: `pay_${Date.now()}`,
-          razorpay_signature: "sig_verified_mock_clipforge",
-          plan_id: selectedPlan.id
+        if (orderData.test_mode || !(window as any).Razorpay) {
+          alert("Razorpay live checkout is not configured on this server yet. Configure RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Railway.");
+          return;
+        }
+        const rzp = new (window as any).Razorpay({
+          key: orderData.key_id,
+          amount: orderData.amount,
+          currency: orderData.currency || "INR",
+          name: "ClipForge AI",
+          description: `${selectedPlan.name} Monthly Plan`,
+          order_id: orderData.order_id,
+          handler: async (response: any) => {
+            const verifyRes = await api.post("/payments/razorpay/verify", {
+              razorpay_order_id: response.razorpay_order_id,
+              razorpay_payment_id: response.razorpay_payment_id,
+              razorpay_signature: response.razorpay_signature,
+              plan_id: selectedPlan.id,
+            });
+            setPaymentSuccess(`🎉 ${verifyRes.data.message}`);
+            const subRes = await api.get("/payments/subscription");
+            setUserSubscription(subRes.data);
+          },
         });
-
-        setPaymentSuccess(`🎉 ${verifyRes.data.message}`);
-        // Refresh subscription
-        const subRes = await api.get("/payments/subscription");
-        setUserSubscription(subRes.data);
+        rzp.open();
       } else {
         // Stripe checkout
         const stripeRes = await api.post("/payments/stripe/create-checkout-session", {
@@ -286,9 +322,9 @@ export default function PricingPage() {
       {/* Pricing Cards */}
       <section className="pb-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
             {plans.map((p) => {
-              const isCurrent = userSubscription?.tier === p.name;
+              const isCurrent = userSubscription?.plan_id === p.id || userSubscription?.tier === p.name;
               return (
                 <div
                   key={p.name}
