@@ -176,18 +176,28 @@ def send_otp(req: SendOtpRequest, request: Request):
             VALUES (?, ?, ?, 'registration', ?, 0);
         """, (verif_id, clean_email, code, expires_at.strftime("%Y-%m-%d %H:%M:%S")))
 
-    # Dispatch via Gmail SMTP
+    # Dispatch via HTTPS email API or IPv4 Gmail SMTP
     mail_res = send_otp_email(
         to_email=clean_email,
         otp_code=code,
         user_name=req.user_name or "Creator"
     )
+    if (
+        not mail_res.get("sent")
+        and settings.ENVIRONMENT.lower() == "production"
+        and os.getenv("TESTING", "false").lower() != "true"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Unable to deliver OTP email ({mail_res.get('error') or 'mail service unreachable'}). Please use Continue with Google or try again later."
+        )
 
     return {
         "success": True,
         "message": f"Verification code sent to your Gmail ({clean_email}). Please check your inbox or spam folder.",
         "expires_in_minutes": 10,
         "smtp_sent": mail_res.get("sent", False),
+        "method": mail_res.get("method"),
     }
 
 @router.post("/verify-otp")

@@ -4,15 +4,20 @@ Sends branded, interactive verification emails and OTP codes via Gmail SMTP.
 """
 
 import smtplib
+import socket
 import os
 import logging
+import requests
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import Optional
 
 logger = logging.getLogger("clipforge.email_service")
 
-# Gmail SMTP Configuration
+# Email Delivery Configuration (HTTPS APIs preferred on cloud hosts, with IPv4 Gmail SMTP)
+RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
+RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "").strip()
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
 GMAIL_SMTP_HOST = os.getenv("GMAIL_SMTP_HOST", "smtp.gmail.com")
 GMAIL_SMTP_PORT = int(os.getenv("GMAIL_SMTP_PORT", "587"))
 GMAIL_SENDER_EMAIL = os.getenv("GMAIL_SENDER_EMAIL", "").strip()
@@ -171,40 +176,98 @@ def render_otp_email_html(otp_code: str, user_name: str = "Creator") -> str:
 </body>
 </html>"""
 
+def _resolve_ipv4(host: str, port: int) -> str:
+    """Forces IPv4 resolution so containers without IPv6 routing don't fail with ENETUNREACH."""
+    try:
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+        if infos:
+            return infos[0][4][0]
+    except Exception:
+        pass
+    return host
+
+
 def send_otp_email(to_email: str, otp_code: str, user_name: str = "Creator") -> dict:
     """
-    Connects to Gmail SMTP and sends an interactive HTML verification email.
-    Returns status dict indicating whether live SMTP succeeded or details.
+    Sends an interactive HTML verification email via Resend/Brevo HTTPS API (if configured)
+    or IPv4 Gmail SMTP (ports 587 STARTTLS / 465 SSL).
     """
     clean_to = to_email.strip().lower()
-    msg = MIMEMultipart("alternative")
-    msg["Subject"] = f"{otp_code} is your ClipForge AI Verification Code"
-    msg["From"] = f"ClipForge AI Verification <{GMAIL_SENDER_EMAIL}>"
-    msg["To"] = clean_to
-
-    # Plaintext fallback
+    subject = f"{otp_code} is your ClipForge AI Verification Code"
+    html_content = render_otp_email_html(otp_code, user_name)
     plain_text = (
         f"Your ClipForge AI Verification Code is: {otp_code}\n\n"
         f"This code will expire in 10 minutes.\n"
         f"If you did not request this code, please ignore this email."
     )
-    msg.attach(MIMEText(plain_text, "plain", "utf-8"))
 
-    # Rich Interactive HTML
-    html_content = render_otp_email_html(otp_code, user_name)
+    # 1. Resend HTTPS API (Port 443 — never blocked by cloud providers)
+    if RESEND_API_KEY:
+        try:
+            from_addr = RESEND_FROM_EMAIL or (f"ClipForge AI <{GMAIL_SENDER_EMAIL}>" if GMAIL_SENDER_EMAIL else "ClipForge AI <onboarding@resend.dev>")
+            r = requests.post(
+                "https://api.resend.com/emails",
+                headers={"Authorization": f"Bearer {RESEND_API_KEY}", "Content-Type": "application/json"},
+                json={"from": from_addr, "to": [clean_to], "subject": subject, "html": html_content, "text": plain_text},
+                timeout=12,
+            )
+            if r.status_code in (200, 201):
+                return {"sent": True, "method": "resend_https"}
+            logger.warning(f"Resend API returned {r.status_code}: {r.text[:200]}")
+        except Exception as e:
+            logger.warning(f"Resend API send failed: {e}")
+
+    # 2. Brevo HTTPS API (Port 443)
+    if BREVO_API_KEY and GMAIL_SENDER_EMAIL:
+        try:
+            r = requests.post(
+                "https://api.brevo.com/v3/smtp/email",
+                headers={"api-key": BREVO_API_KEY, "Content-Type": "application/json"},
+                json={
+                    "sender": {"name": "ClipForge AI", "email": GMAIL_SENDER_EMAIL},
+                    "to": [{"email": clean_to, "name": user_name}],
+                    "subject": subject,
+                    "htmlContent": html_content,
+                    "textContent": plain_text,
+                },
+                timeout=12,
+            )
+            if r.status_code in (200, 201, 202):
+                return {"sent": True, "method": "brevo_https"}
+            logger.warning(f"Brevo API returned {r.status_code}: {r.text[:200]}")
+        except Exception as e:
+            logger.warning(f"Brevo API send failed: {e}")
+
+    # 3. IPv4-forced Gmail SMTP (587 STARTTLS, then 465 SSL)
+    if not GMAIL_SENDER_EMAIL or not GMAIL_APP_PASSWORD:
+        return {"sent": False, "error": "Email provider credentials not configured.", "method": "unconfigured"}
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = f"ClipForge AI Verification <{GMAIL_SENDER_EMAIL}>"
+    msg["To"] = clean_to
+    msg.attach(MIMEText(plain_text, "plain", "utf-8"))
     msg.attach(MIMEText(html_content, "html", "utf-8"))
 
-    try:
-        logger.info(f"Connecting to Gmail SMTP ({GMAIL_SMTP_HOST}:{GMAIL_SMTP_PORT}) for {clean_to}...")
-        server = smtplib.SMTP(GMAIL_SMTP_HOST, GMAIL_SMTP_PORT, timeout=12)
-        server.ehlo()
-        server.starttls()
-        server.ehlo()
-        server.login(GMAIL_SENDER_EMAIL, GMAIL_APP_PASSWORD)
-        server.send_message(msg, from_addr=GMAIL_SENDER_EMAIL, to_addrs=[clean_to])
-        server.quit()
-        logger.info(f"Successfully sent OTP {otp_code} to {clean_to} via Gmail SMTP.")
-        return {"sent": True, "method": "gmail_smtp"}
-    except Exception as e:
-        logger.warning(f"Gmail SMTP live send attempt notice for {clean_to}: {e}")
-        return {"sent": False, "error": str(e), "method": "fallback"}
+    last_err = ""
+    smtp_ip = _resolve_ipv4(GMAIL_SMTP_HOST, GMAIL_SMTP_PORT)
+    for use_ssl, port in ((False, GMAIL_SMTP_PORT), (True, 465)):
+        try:
+            logger.info(f"Connecting to Gmail SMTP ({smtp_ip}:{port}, ssl={use_ssl}) for {clean_to}...")
+            if use_ssl:
+                server = smtplib.SMTP_SSL(smtp_ip, port, timeout=10)
+            else:
+                server = smtplib.SMTP(smtp_ip, port, timeout=10)
+                server.ehlo()
+                server.starttls()
+                server.ehlo()
+            server.login(GMAIL_SENDER_EMAIL, GMAIL_APP_PASSWORD)
+            server.send_message(msg, from_addr=GMAIL_SENDER_EMAIL, to_addrs=[clean_to])
+            server.quit()
+            logger.info(f"Successfully sent OTP to {clean_to} via Gmail SMTP ({port}).")
+            return {"sent": True, "method": f"gmail_smtp_{port}"}
+        except Exception as e:
+            last_err = str(e)
+            logger.warning(f"Gmail SMTP ({port}) failed for {clean_to}: {e}")
+
+    return {"sent": False, "error": last_err, "method": "smtp_failed"}
