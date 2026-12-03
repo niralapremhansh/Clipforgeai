@@ -243,3 +243,24 @@ def test_admin_billing_and_authorization(monkeypatch):
         json={"delta_credits": 25, "reason": "goodwill credit"},
     )
     assert adj.status_code == 200 and adj.json()["delta_credits"] == 25
+
+    # Admin sets user to Pro for 4 days -> days_remaining=4, is_expiring_soon=True
+    set_p = client.post(
+        f"/api/admin/users/{u1['id']}/set-plan",
+        headers={"Authorization": f"Bearer {tok_admin}"},
+        json={"plan_id": "pro", "duration_days": 4},
+    )
+    assert set_p.status_code == 200 and set_p.json()["subscription_tier"] == "pro"
+
+    ulist = client.get(f"/api/admin/users?q={u1['email']}", headers={"Authorization": f"Bearer {tok_admin}"})
+    assert ulist.status_code == 200
+    u_row = ulist.json()["users"][0]
+    assert u_row["days_remaining"] == 4 and u_row["is_expiring_soon"] is True
+
+    # 5-day expiry reminder email sent once and deduplicated on second run
+    with patch("app.services.email_service.send_plan_expiry_reminder_email", return_value={"sent": True, "method": "mock"}) as mock_mail:
+        r1 = client.post("/api/admin/subscriptions/send-expiry-reminders", headers={"Authorization": f"Bearer {tok_admin}"})
+        assert r1.status_code == 200 and r1.json()["sent"] >= 1
+        first_calls = mock_mail.call_count
+        r2 = client.post("/api/admin/subscriptions/send-expiry-reminders", headers={"Authorization": f"Bearer {tok_admin}"})
+        assert r2.status_code == 200 and r2.json()["sent"] == 0 and mock_mail.call_count == first_calls

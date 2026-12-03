@@ -448,23 +448,37 @@ export default function SuperAdminPanel() {
     }
   };
 
-  // Quick 1-Click Tier Switcher (Free <-> Pro)
-  const handleQuickTierSwitch = async (user: any, newTier: "free" | "pro" | "agency") => {
+  const [userPlanDrafts, setUserPlanDrafts] = useState<Record<string, { plan_id: string; duration_days: number }>>({});
+  const [sendingReminders, setSendingReminders] = useState(false);
+
+  // Admin 5-Tier Plan Manager (Free / Starter / Creator / Pro / Business + Days)
+  const handleSetUserPlan = async (user: any, planId: string, durationDays: number) => {
     try {
-      const newStorage = newTier === "free" ? 2048 : newTier === "pro" ? 5120 : 10240;
-      const newMinutes = newTier === "free" ? 120 : newTier === "pro" ? 300 : 600;
-      await api.patch(`/admin/users/${user.id}`, {
-        subscription_tier: newTier,
-        storage_limit_mb: newStorage,
-        minutes_limit: newMinutes,
+      await api.post(`/admin/users/${user.id}/set-plan`, {
+        plan_id: planId,
+        duration_days: planId === "free" ? 0 : Math.max(1, durationDays || 30),
       });
-      notifySuccess(`Switched ${user.email} to ${newTier.toUpperCase()} (${newTier === "free" ? "Watermark ENFORCED" : "Watermark REMOVED"}).`);
+      notifySuccess(`Updated ${user.email} to ${planId.toUpperCase()} (${planId === "free" ? "Free" : `${durationDays} days`}).`);
       fetchAccounts(true);
       fetchWatermarkSettings();
       fetchDashboardData(true);
       fetchUploadsAnalytics(true);
     } catch (err: any) {
-      notifyError("Failed to switch tier.");
+      notifyError(err?.response?.data?.detail || "Failed to update user plan.");
+    }
+  };
+
+  const handleSendExpiryReminders = async () => {
+    setSendingReminders(true);
+    try {
+      const res = await api.post("/admin/subscriptions/send-expiry-reminders");
+      const d = res.data || {};
+      notifySuccess(`Expiry check done: ${d.checked ?? 0} expiring in <=5 days, ${d.sent ?? 0} email(s) sent.`);
+      fetchAccounts(true);
+    } catch (err: any) {
+      notifyError(err?.response?.data?.detail || "Failed to send expiry reminders.");
+    } finally {
+      setSendingReminders(false);
     }
   };
 
@@ -954,9 +968,19 @@ export default function SuperAdminPanel() {
                 </p>
               </div>
 
-              <span className="text-xs font-mono text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 rounded-xl">
-                {users.length} Verified Accounts Registered
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleSendExpiryReminders}
+                  disabled={sendingReminders}
+                  className="text-xs font-bold text-amber-300 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 px-3 py-1.5 rounded-xl transition disabled:opacity-50"
+                >
+                  {sendingReminders ? "Sending Reminders..." : "Send 5-Day Expiry Emails"}
+                </button>
+                <span className="text-xs font-mono text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/30 px-3 py-1 rounded-xl">
+                  {users.length} Verified Accounts Registered
+                </span>
+              </div>
             </div>
 
             {/* Accounts Table */}
@@ -1006,6 +1030,20 @@ export default function SuperAdminPanel() {
                             <span className="text-[10px] text-slate-400 font-mono uppercase">
                               Tier: {u.subscription_tier || "free"}
                             </span>
+                            {u.days_remaining !== null && u.days_remaining !== undefined && (
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full w-fit ${
+                                  u.days_remaining === 0
+                                    ? "bg-red-500/15 text-red-400 border border-red-500/30"
+                                    : u.days_remaining <= 5
+                                    ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                                    : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                                }`}
+                              >
+                                {u.days_remaining === 0 ? "Expired" : `${u.days_remaining}d left`}
+                                {u.expiry_reminder_sent ? " • Mail Sent" : ""}
+                              </span>
+                            )}
                           </div>
                         </td>
 
@@ -1028,21 +1066,57 @@ export default function SuperAdminPanel() {
                         </td>
 
                         <td className="py-3 px-4 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            {/* 1-Click Free vs Pro Tier Switcher */}
-                            {u.role !== "admin" && (
-                              <button
-                                onClick={() => handleQuickTierSwitch(u, isFree ? "pro" : "free")}
-                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition flex items-center gap-1 ${
-                                  isFree
-                                    ? "bg-emerald-600 hover:bg-emerald-500 text-white"
-                                    : "bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700"
-                                }`}
-                                title={isFree ? "Upgrade to Pro (Removes Watermark)" : "Downgrade to Free (Enforces Watermark)"}
-                              >
-                                {isFree ? "Upgrade to Pro" : "Set Free"}
-                              </button>
-                            )}
+                          <div className="inline-flex items-center gap-1.5 flex-wrap justify-end">
+                            {/* 5-Tier Plan & Days Manager */}
+                            {u.role !== "admin" && (() => {
+                              const draft = userPlanDrafts[u.id] || {
+                                plan_id: (u.subscription_tier || "free").toLowerCase(),
+                                duration_days: u.days_remaining && u.days_remaining > 0 ? u.days_remaining : 30,
+                              };
+                              return (
+                                <div className="inline-flex items-center gap-1 bg-slate-900 border border-slate-700 rounded-lg p-1">
+                                  <select
+                                    value={draft.plan_id}
+                                    onChange={(e) =>
+                                      setUserPlanDrafts((prev) => ({
+                                        ...prev,
+                                        [u.id]: { ...draft, plan_id: e.target.value },
+                                      }))
+                                    }
+                                    className="bg-slate-950 text-white text-[11px] rounded px-1.5 py-1 border border-slate-700 outline-none"
+                                  >
+                                    <option value="free">Free</option>
+                                    <option value="starter">Starter</option>
+                                    <option value="creator">Creator</option>
+                                    <option value="pro">Pro</option>
+                                    <option value="business">Business</option>
+                                  </select>
+                                  {draft.plan_id !== "free" && (
+                                    <input
+                                      type="number"
+                                      min={1}
+                                      max={365}
+                                      value={draft.duration_days}
+                                      onChange={(e) =>
+                                        setUserPlanDrafts((prev) => ({
+                                          ...prev,
+                                          [u.id]: { ...draft, duration_days: Number(e.target.value) || 30 },
+                                        }))
+                                      }
+                                      title="Plan Duration (Days)"
+                                      className="w-12 bg-slate-950 text-white text-[11px] rounded px-1.5 py-1 border border-slate-700 outline-none"
+                                    />
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSetUserPlan(u, draft.plan_id, draft.duration_days)}
+                                    className="px-2 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold transition"
+                                  >
+                                    Set Plan
+                                  </button>
+                                </div>
+                              );
+                            })()}
 
                             <button
                               onClick={() => {

@@ -177,8 +177,11 @@ def list_users_intelligent(
             SELECT u.id, u.email, u.full_name, u.role,
                    COALESCE(u.status, 'active') AS status,
                    COALESCE(u.subscription_tier, 'free') AS subscription_tier,
-                   u.storage_limit_mb, u.minutes_limit, u.created_at,
-                   u.last_login_at, u.last_active_at,
+                   COALESCE(u.subscription_status, 'active') AS subscription_status,
+                   u.subscription_expires_at,
+                   u.expiry_reminder_sent_for,
+                   u.storage_limit_mb, u.minutes_limit, COALESCE(u.daily_minutes_limit, 5) AS daily_minutes_limit,
+                   u.created_at, u.last_login_at, u.last_active_at,
                    COALESCE((SELECT COUNT(*) FROM projects WHERE user_id = u.id), 0) AS project_count,
                    COALESCE((SELECT COUNT(*) FROM clips WHERE user_id = u.id), 0) AS clip_count,
                    COALESCE((SELECT SUM(amount_cents) FROM payments WHERE user_id = u.id AND status = 'succeeded'), 0) AS total_spent_cents
@@ -190,7 +193,8 @@ def list_users_intelligent(
         rows = db.execute(query, params + [limit, offset]).fetchall()
 
         from datetime import datetime, timedelta
-        five_min_ago = (datetime.utcnow() - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
+        now_utc = datetime.utcnow()
+        five_min_ago = (now_utc - timedelta(minutes=5)).strftime("%Y-%m-%d %H:%M:%S")
 
         users_list = []
         for r in rows:
@@ -198,6 +202,21 @@ def list_users_intelligent(
             u_dict["total_spent_inr"] = round(u_dict.pop("total_spent_cents") / 100, 2)
             last_act = u_dict.get("last_active_at") or u_dict.get("last_login_at")
             u_dict["is_online"] = bool(last_act and str(last_act) >= five_min_ago)
+
+            days_remaining = None
+            is_expiring_soon = False
+            exp_raw = u_dict.get("subscription_expires_at")
+            if exp_raw and (u_dict.get("subscription_tier") or "free") != "free":
+                try:
+                    exp_dt = datetime.strptime(str(exp_raw)[:19], "%Y-%m-%d %H:%M:%S")
+                    delta_sec = (exp_dt - now_utc).total_seconds()
+                    days_remaining = max(0, int((delta_sec + 86399) // 86400)) if delta_sec > 0 else 0
+                    is_expiring_soon = 0 < days_remaining <= 5
+                except Exception:
+                    days_remaining = None
+            u_dict["days_remaining"] = days_remaining
+            u_dict["is_expiring_soon"] = is_expiring_soon
+            u_dict["expiry_reminder_sent"] = bool(exp_raw and u_dict.get("expiry_reminder_sent_for") == exp_raw)
             users_list.append(u_dict)
 
         return {
@@ -1473,3 +1492,89 @@ def admin_retry_failed_job(
     ).start()
     log_admin_action(admin["id"], admin["email"], "retry_job", "project", project_id, "Retried failed transcription job")
     return {"success": True, "project_id": project_id, "status": "transcribing"}
+
+
+class AdminSetUserPlanRequest(BaseModel):
+    plan_id: str
+    duration_days: int = Field(default=30, ge=0, le=3650)
+
+
+@router.post("/users/{user_id}/set-plan")
+def admin_set_user_plan(
+    user_id: str,
+    req: AdminSetUserPlanRequest,
+    admin: dict[str, Any] = Depends(get_current_admin),
+):
+    """Assigns any of the 5 plans to a user with configurable duration_days and updates quotas."""
+    from app.services.payment_config import get_active_plans
+
+    pid = req.plan_id.strip().lower()
+    with get_db() as db:
+        plans = get_active_plans(db)
+        if pid not in plans:
+            raise HTTPException(status_code=400, detail=f"Invalid plan_id '{pid}'")
+        user = db.execute("SELECT id, email FROM users WHERE id = ?", (user_id,)).fetchone()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        plan = plans[pid]
+        if pid == "free" or req.duration_days == 0:
+            db.execute(
+                """
+                UPDATE users
+                SET subscription_tier = ?, storage_limit_mb = ?, minutes_limit = ?, daily_minutes_limit = ?,
+                    subscription_status = 'active', subscription_expires_at = NULL, expiry_reminder_sent_for = NULL
+                WHERE id = ?
+                """,
+                (pid, plan["storage_mb"], plan["minutes"], plan.get("daily_minutes_limit", 5), user_id),
+            )
+            db.execute(
+                "UPDATE user_subscriptions SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND status = 'active'",
+                (user_id,),
+            )
+        else:
+            db.execute(
+                """
+                UPDATE users
+                SET subscription_tier = ?, storage_limit_mb = ?, minutes_limit = ?, daily_minutes_limit = ?,
+                    subscription_status = 'active', billing_cycle_start = CURRENT_TIMESTAMP,
+                    subscription_expires_at = datetime('now', ?), expiry_reminder_sent_for = NULL
+                WHERE id = ?
+                """,
+                (pid, plan["storage_mb"], plan["minutes"], plan.get("daily_minutes_limit", 60), f"+{req.duration_days} days", user_id),
+            )
+            db.execute(
+                "UPDATE user_subscriptions SET status = 'superseded', updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND status = 'active'",
+                (user_id,),
+            )
+            db.execute(
+                """
+                INSERT INTO user_subscriptions (id, user_id, plan_id, status, gateway, current_period_start, current_period_end, cancel_at_period_end)
+                VALUES (?, ?, ?, 'active', 'admin_manual', CURRENT_TIMESTAMP, datetime('now', ?), 0)
+                """,
+                (f"sub_{uuid.uuid4().hex[:16]}", user_id, pid, f"+{req.duration_days} days"),
+            )
+
+        updated = db.execute(
+            "SELECT subscription_tier, subscription_expires_at, storage_limit_mb, minutes_limit, daily_minutes_limit FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
+        log_admin_action(
+            admin["id"],
+            admin["email"],
+            "admin_set_user_plan",
+            "user",
+            user_id,
+            f"plan={pid}; duration_days={req.duration_days}",
+        )
+        return {"success": True, "user_id": user_id, **dict(updated)}
+
+
+@router.post("/subscriptions/send-expiry-reminders")
+def admin_trigger_expiry_reminders(admin: dict[str, Any] = Depends(get_current_admin)):
+    """Manually triggers 5-day expiry reminder emails for eligible paid users."""
+    from app.services.scheduler import run_plan_expiry_reminders
+    with get_db() as db:
+        result = run_plan_expiry_reminders(db)
+    log_admin_action(admin["id"], admin["email"], "send_expiry_reminders", "subscriptions", "batch", str(result))
+    return {"success": True, **result}

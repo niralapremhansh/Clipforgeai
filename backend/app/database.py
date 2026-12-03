@@ -532,6 +532,7 @@ def init_db():
         _add_col_if_missing("users", "subscription_id", "TEXT")
         _add_col_if_missing("users", "billing_cycle_start", "TIMESTAMP")
         _add_col_if_missing("users", "is_suspended", "INTEGER DEFAULT 0")
+        _add_col_if_missing("users", "expiry_reminder_sent_for", "TEXT")
 
         _add_col_if_missing("projects", "r2_object_key", "TEXT")
         _add_col_if_missing("projects", "expires_at", "TIMESTAMP")

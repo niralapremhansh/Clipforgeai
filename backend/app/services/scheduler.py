@@ -235,8 +235,53 @@ def process_due_posts():
                         WHERE id = ?;
                     """, (new_status, str(e)[:300], post_id))
 
+def run_plan_expiry_reminders(conn) -> dict:
+    """Sends a 5-day expiry reminder email once per cycle to paid users expiring within 5 days."""
+    from app.services.email_service import send_plan_expiry_reminder_email
+    rows = conn.execute(
+        """
+        SELECT id, email, full_name, subscription_tier, subscription_expires_at
+        FROM users
+        WHERE COALESCE(subscription_tier, 'free') != 'free'
+          AND role != 'admin'
+          AND subscription_expires_at IS NOT NULL
+          AND datetime(subscription_expires_at) > datetime('now')
+          AND datetime(subscription_expires_at) <= datetime('now', '+5 days')
+          AND COALESCE(expiry_reminder_sent_for, '') != subscription_expires_at
+        LIMIT 50
+        """
+    ).fetchall()
+
+    sent_count = 0
+    failed_count = 0
+    for r in rows:
+        u = dict(r)
+        try:
+            exp_dt = datetime.strptime(str(u["subscription_expires_at"])[:19], "%Y-%m-%d %H:%M:%S")
+            days_left = max(1, (exp_dt - datetime.utcnow()).days + (1 if (exp_dt - datetime.utcnow()).seconds > 0 else 0))
+        except Exception:
+            days_left = 5
+
+        res = send_plan_expiry_reminder_email(
+            to_email=u["email"],
+            user_name=u.get("full_name") or "Creator",
+            plan_name=str(u.get("subscription_tier") or "Pro").title(),
+            days_remaining=min(5, days_left),
+            expires_at_str=str(u["subscription_expires_at"])[:10],
+        )
+        if res.get("sent"):
+            conn.execute(
+                "UPDATE users SET expiry_reminder_sent_for = ? WHERE id = ?",
+                (u["subscription_expires_at"], u["id"]),
+            )
+            sent_count += 1
+        else:
+            failed_count += 1
+    return {"checked": len(rows), "sent": sent_count, "failed": failed_count}
+
+
 def _run_housekeeping():
-    """Runs R2 retention cleanup and stale credit reservation recovery."""
+    """Runs R2 retention cleanup, stale reservation recovery, and 5-day expiry reminder emails."""
     try:
         from app.services.r2_storage import run_retention_cleanup
         from app.services.quota_service import refund_reserved_credits
@@ -247,6 +292,7 @@ def _run_housekeeping():
             for r in stale_rows:
                 refund_reserved_credits(conn, r["job_id"], reason="stale_reservation_timeout")
             run_retention_cleanup(conn)
+            run_plan_expiry_reminders(conn)
     except Exception as e:
         logger.warning(f"Scheduler housekeeping notice: {e}")
 

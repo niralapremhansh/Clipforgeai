@@ -187,21 +187,8 @@ def _resolve_ipv4(host: str, port: int) -> str:
     return host
 
 
-def send_otp_email(to_email: str, otp_code: str, user_name: str = "Creator") -> dict:
-    """
-    Sends an interactive HTML verification email via Resend/Brevo HTTPS API (if configured)
-    or IPv4 Gmail SMTP (ports 587 STARTTLS / 465 SSL).
-    """
-    clean_to = to_email.strip().lower()
-    subject = f"{otp_code} is your ClipForge AI Verification Code"
-    html_content = render_otp_email_html(otp_code, user_name)
-    plain_text = (
-        f"Your ClipForge AI Verification Code is: {otp_code}\n\n"
-        f"This code will expire in 10 minutes.\n"
-        f"If you did not request this code, please ignore this email."
-    )
-
-    # 1. Resend HTTPS API (Port 443 — never blocked by cloud providers)
+def _deliver_email(clean_to: str, subject: str, html_content: str, plain_text: str, user_name: str = "Creator") -> dict:
+    """Shared email delivery via Brevo/Resend HTTPS API or IPv4 Gmail SMTP."""
     if RESEND_API_KEY:
         try:
             from_addr = RESEND_FROM_EMAIL or (f"ClipForge AI <{GMAIL_SENDER_EMAIL}>" if GMAIL_SENDER_EMAIL else "ClipForge AI <onboarding@resend.dev>")
@@ -217,7 +204,6 @@ def send_otp_email(to_email: str, otp_code: str, user_name: str = "Creator") -> 
         except Exception as e:
             logger.warning(f"Resend API send failed: {e}")
 
-    # 2. Brevo HTTPS API (Port 443)
     if BREVO_API_KEY and GMAIL_SENDER_EMAIL:
         try:
             r = requests.post(
@@ -238,13 +224,12 @@ def send_otp_email(to_email: str, otp_code: str, user_name: str = "Creator") -> 
         except Exception as e:
             logger.warning(f"Brevo API send failed: {e}")
 
-    # 3. IPv4-forced Gmail SMTP (587 STARTTLS, then 465 SSL)
     if not GMAIL_SENDER_EMAIL or not GMAIL_APP_PASSWORD:
         return {"sent": False, "error": "Email provider credentials not configured.", "method": "unconfigured"}
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = subject
-    msg["From"] = f"ClipForge AI Verification <{GMAIL_SENDER_EMAIL}>"
+    msg["From"] = f"ClipForge AI <{GMAIL_SENDER_EMAIL}>"
     msg["To"] = clean_to
     msg.attach(MIMEText(plain_text, "plain", "utf-8"))
     msg.attach(MIMEText(html_content, "html", "utf-8"))
@@ -264,10 +249,65 @@ def send_otp_email(to_email: str, otp_code: str, user_name: str = "Creator") -> 
             server.login(GMAIL_SENDER_EMAIL, GMAIL_APP_PASSWORD)
             server.send_message(msg, from_addr=GMAIL_SENDER_EMAIL, to_addrs=[clean_to])
             server.quit()
-            logger.info(f"Successfully sent OTP to {clean_to} via Gmail SMTP ({port}).")
+            logger.info(f"Successfully sent email to {clean_to} via Gmail SMTP ({port}).")
             return {"sent": True, "method": f"gmail_smtp_{port}"}
         except Exception as e:
             last_err = str(e)
             logger.warning(f"Gmail SMTP ({port}) failed for {clean_to}: {e}")
 
     return {"sent": False, "error": last_err, "method": "smtp_failed"}
+
+
+def send_otp_email(to_email: str, otp_code: str, user_name: str = "Creator") -> dict:
+    """Sends an interactive HTML verification email."""
+    clean_to = to_email.strip().lower()
+    subject = f"{otp_code} is your ClipForge AI Verification Code"
+    html_content = render_otp_email_html(otp_code, user_name)
+    plain_text = (
+        f"Your ClipForge AI Verification Code is: {otp_code}\n\n"
+        f"This code will expire in 10 minutes.\n"
+        f"If you did not request this code, please ignore this email."
+    )
+    return _deliver_email(clean_to, subject, html_content, plain_text, user_name=user_name)
+
+
+def send_plan_expiry_reminder_email(
+    to_email: str,
+    user_name: str,
+    plan_name: str,
+    days_remaining: int,
+    expires_at_str: str,
+) -> dict:
+    """Sends a 5-day plan expiry reminder email to paid users."""
+    clean_to = to_email.strip().lower()
+    day_word = "day" if days_remaining == 1 else "days"
+    subject = f"Reminder: Your ClipForge AI {plan_name} plan expires in {days_remaining} {day_word}"
+    plain_text = (
+        f"Hi {user_name},\n\n"
+        f"Your ClipForge AI {plan_name} subscription will expire in {days_remaining} {day_word} (on {expires_at_str}).\n"
+        f"Renew now at https://clipforgeai.org/pricing to keep your daily/monthly processing limits, 1080p clean exports, and cloud file retention.\n\n"
+        f"- ClipForge AI Team"
+    )
+    html_content = f"""<!DOCTYPE html>
+<html lang="en">
+<body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:#090d16;color:#e2e8f0;padding:24px;">
+  <div style="max-width:560px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:16px;padding:28px;">
+    <h2 style="margin:0 0 8px 0;color:#ffffff;">ClipForge AI — Plan Expiry Reminder</h2>
+    <p style="color:#94a3b8;font-size:14px;">Hi {user_name},</p>
+    <p style="font-size:14px;line-height:1.6;">
+      Your <strong>{plan_name}</strong> plan is expiring in <strong style="color:#fbbf24;">{days_remaining} {day_word}</strong>
+      (Expiry: <code>{expires_at_str}</code>).
+    </p>
+    <p style="font-size:13px;color:#cbd5e1;line-height:1.6;">
+      Renew before expiry so your 1080p watermark-free exports, daily processing minutes, and cloud file retention continue without interruption.
+    </p>
+    <div style="margin:22px 0;">
+      <a href="https://clipforgeai.org/pricing" style="background:#4f46e5;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:10px;font-weight:700;font-size:14px;display:inline-block;">
+        Renew / Manage Plan
+      </a>
+    </div>
+    <p style="font-size:11px;color:#64748b;">&copy; 2026 ClipForge AI &bull; https://clipforgeai.org</p>
+  </div>
+</body>
+</html>"""
+    return _deliver_email(clean_to, subject, html_content, plain_text, user_name=user_name)
