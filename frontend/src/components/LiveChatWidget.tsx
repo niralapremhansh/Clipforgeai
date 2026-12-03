@@ -188,7 +188,7 @@ export default function LiveChatWidget() {
 
       {/* Floating Glassmorphic Chat Window */}
       {isOpen && (
-        <div className="w-[360px] sm:w-[420px] h-[550px] rounded-3xl bg-slate-950/95 border border-slate-800 shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl animate-in fade-in slide-in-from-bottom-5 duration-200">
+        <div className="w-[calc(100vw-2rem)] sm:w-[420px] h-[550px] rounded-3xl bg-slate-950/95 border border-slate-800 shadow-2xl flex flex-col overflow-hidden backdrop-blur-2xl animate-in fade-in slide-in-from-bottom-5 duration-200">
           {/* Header */}
           <div className="px-5 py-4 border-b border-slate-800/80 bg-slate-900/60 flex items-center justify-between">
             <div className="flex items-center gap-3">
