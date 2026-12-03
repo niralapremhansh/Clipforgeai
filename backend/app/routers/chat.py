@@ -4,14 +4,19 @@ Provides real-time AI viral coaching, subtitle tips, video editing guides,
 and troubleshooting support in both English and Hindi/Hinglish.
 """
 
+import logging
 import uuid
 import re
 from datetime import datetime
 from typing import Any, Optional
+import requests
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, Field
 from app.auth import get_optional_current_user
+from app.config import settings
 from app.database import get_db
+
+logger = logging.getLogger("clipforge.chat")
 
 router = APIRouter(prefix="/chat", tags=["Creator Chat & Support"])
 
@@ -282,12 +287,53 @@ DEFAULT_SUGGESTIONS = [
     "Why is my download missing sound?"
 ]
 
+def _query_gemini_coach(user_msg: str, user_name: Optional[str] = None) -> Optional[str]:
+    """Calls Google Gemini API for dynamic AI Creator Coach responses when GEMINI_API_KEY is configured."""
+    if not settings.GEMINI_API_KEY:
+        return None
+    try:
+        name_ctx = f" The user's name is {user_name}." if user_name else ""
+        system_prompt = (
+            "You are the ClipForge AI Creator Coach inside ClipForge AI (https://clipforgeai.org), "
+            "an AI video clipping, Faster-Whisper transcription, Hormozi/MrBeast/Karaoke animated subtitle, "
+            "Hindi/Hinglish transliteration, 9:16 vertical crop, and YouTube/Instagram auto-publishing platform."
+            f"{name_ctx} Reply concisely, helpfully, and accurately in the user's language (English, Hindi, or Hinglish). "
+            "Use bullet points or **bold** highlights where helpful, and answer general creator, script, hook, summary, "
+            "and YouTube/Reels strategy questions directly."
+        )
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{settings.GEMINI_MODEL}:generateContent"
+        resp = requests.post(
+            url,
+            params={"key": settings.GEMINI_API_KEY},
+            json={
+                "systemInstruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": user_msg}]}],
+                "generationConfig": {"temperature": 0.7, "maxOutputTokens": 800},
+            },
+            timeout=20,
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+            text = "".join(p.get("text", "") for p in parts).strip()
+            if text:
+                return text
+        else:
+            logger.warning(f"Gemini chat API returned {resp.status_code}: {resp.text[:200]}")
+    except Exception as e:
+        logger.warning(f"Gemini chat query failed ({e}), falling back to knowledge base.")
+    return None
+
 def generate_creator_ai_response(user_msg: str, user_name: Optional[str] = None) -> tuple[str, str, list[str]]:
     """
-    Intelligently matches user query against knowledge base intents in English & Hindi/Hinglish.
-    Uses regex word boundaries and scoring so specific feature queries always override generic greetings.
+    Generates Creator AI Coach response: uses Gemini LLM when configured,
+    with deterministic knowledge-base fallback.
     Returns (ai_reply, intent_tag, suggestions).
     """
+    gemini_reply = _query_gemini_coach(user_msg, user_name)
+    if gemini_reply:
+        return gemini_reply, "gemini_ai", DEFAULT_SUGGESTIONS
+
     msg_clean = user_msg.lower().strip()
 
     best_entry = None
@@ -353,7 +399,7 @@ def send_chat_message(
         "intent": intent_tag,
         "suggestions": suggestions,
         "timestamp": datetime.utcnow().isoformat(),
-        "agent": "ClipForge Creator AI Coach"
+        "agent": "ClipForge AI (Gemini)" if intent_tag == "gemini_ai" else "ClipForge Creator AI Coach"
     }
 
 @router.get("/history")

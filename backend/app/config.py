@@ -125,7 +125,9 @@ class Settings(BaseModel):
     INSTAGRAM_USER_ID: str = os.getenv("INSTAGRAM_USER_ID", "")
     INSTAGRAM_REDIRECT_URI: str = os.getenv("META_REDIRECT_URI") or os.getenv("INSTAGRAM_REDIRECT_URI", "https://tables-oops-overgrown.ngrok-free.dev/api/instagram/callback")
     
-    # Optional LLM Integration (Ollama or external)
+    # Gemini & Optional LLM Integration
+    GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     OLLAMA_BASE_URL: str = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
     OLLAMA_MODEL: str = os.getenv("OLLAMA_MODEL", "llama3.2:1b")
     ENABLE_LOCAL_LLM: bool = os.getenv("ENABLE_LOCAL_LLM", "false").lower() == "true"
