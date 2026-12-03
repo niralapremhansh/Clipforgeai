@@ -334,7 +334,12 @@ export default function PricingPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
             {plans.map((p) => {
-              const isCurrent = userSubscription?.plan_id === p.id || userSubscription?.tier === p.name;
+              const tierOrder: Record<string, number> = { free: 0, starter: 1, creator: 2, pro: 3, business: 4 };
+              const activeId = (userSubscription?.plan_id || "free").toLowerCase();
+              const isPaidActive = activeId !== "free" && userSubscription?.subscription_status === "active";
+              const isCurrent = activeId === p.id || userSubscription?.tier === p.name;
+              const isIncludedLower = isPaidActive && (tierOrder[p.id] ?? 0) < (tierOrder[activeId] ?? 0);
+              const isDisabled = isCurrent || isIncludedLower;
               return (
                 <div
                   key={p.name}
@@ -374,17 +379,19 @@ export default function PricingPage() {
                   <button
                     type="button"
                     onClick={() => handlePlanClick(p)}
-                    disabled={isCurrent}
+                    disabled={isDisabled}
                     className={`w-full inline-flex items-center justify-center gap-2 rounded-xl py-3.5 px-4 text-sm font-semibold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                       isCurrent
                         ? "border border-emerald-500 bg-emerald-950/60 text-emerald-300"
+                        : isIncludedLower
+                        ? "border border-slate-700 bg-slate-900 text-slate-400"
                         : p.highlight
                         ? "bg-gradient-to-r from-indigo-600 to-pink-600 text-white shadow-md hover:from-indigo-500 hover:to-pink-500"
                         : "border border-slate-700 bg-slate-800 text-white hover:bg-slate-700"
                     }`}
                   >
-                    <span>{isCurrent ? "Active Plan" : p.cta}</span>
-                    {!isCurrent && <ArrowRight className="h-4 w-4" />}
+                    <span>{isCurrent ? "Active Plan" : isIncludedLower ? "Included in Your Plan" : p.cta}</span>
+                    {!isDisabled && <ArrowRight className="h-4 w-4" />}
                   </button>
                 </div>
               );

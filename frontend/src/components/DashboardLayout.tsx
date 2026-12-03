@@ -214,15 +214,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               />
             </div>
 
-            {!usage.is_unlimited && usage.subscription_tier !== "agency" && (
+            {!usage.is_unlimited && (usage.subscription_tier || "free") === "free" && (
               <Link
-                href={`/pricing?plan=${usage.subscription_tier === "pro" ? "agency" : "pro"}&billing=monthly`}
+                href="/pricing"
                 className="mt-2 flex items-center justify-center gap-1.5 w-full rounded-lg bg-gradient-to-r from-indigo-600 to-pink-600 hover:from-indigo-500 hover:to-pink-500 py-2 text-[11px] font-bold text-white shadow transition"
               >
                 <Crown className="h-3.5 w-3.5" />
-                <span>
-                  {usage.subscription_tier === "pro" ? "Upgrade Agency (Monthly)" : "Upgrade to Pro (Monthly)"}
-                </span>
+                <span>Upgrade Plan</span>
               </Link>
             )}
           </div>
@@ -261,13 +259,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
 
           <div className="flex items-center gap-3">
-            {!isAdminSite && usage && !usage.is_unlimited && usage.subscription_tier !== "agency" && (
+            {!isAdminSite && usage && !usage.is_unlimited && (usage.subscription_tier || "free") === "free" && (
               <Link
-                href={`/pricing?plan=${usage.subscription_tier === "pro" ? "agency" : "pro"}&billing=monthly`}
+                href="/pricing"
                 className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-300 transition"
               >
                 <Crown className="h-3.5 w-3.5" />
-                <span>{usage.subscription_tier === "pro" ? "Upgrade Agency" : "Upgrade to Pro"}</span>
+                <span>Upgrade Plan</span>
               </Link>
             )}
             <Link
