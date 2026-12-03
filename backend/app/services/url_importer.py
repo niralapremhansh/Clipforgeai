@@ -142,12 +142,12 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
     # 2. Build multi-strategy fallbacks for maximum resilience
     strategies = []
 
-    # Priority 1: Mobile client (android, ios, mweb) - highly resilient against anti-bot challenges
+    # Priority 1: Android VR & Mobile clients (most resilient against datacenter bot gates)
     strategies.append({
-        "name": "mobile_clients_android_ios",
+        "name": "android_vr_and_mobile",
         "extractor_args": {
             "youtube": {
-                "player_client": ["android", "ios", "mweb"]
+                "player_client": ["android_vr", "android", "ios", "mweb"]
             }
         }
     })
@@ -259,7 +259,12 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
         raise ValueError("This video is private. Please ensure the video visibility is set to Public or Unlisted.")
     elif "Video unavailable" in err_msg:
         raise ValueError("Video is unavailable or has been removed by the creator.")
-    elif "Sign in to confirm" in err_msg or "bot" in err_msg.lower():
+    elif (
+        "Sign in to confirm" in err_msg
+        or "please sign in" in err_msg.lower()
+        or "--cookies" in err_msg.lower()
+        or "bot" in err_msg.lower()
+    ):
         hint = " (YouTube bot verification triggered. Please upload a cookies.txt file using the button below to bypass bot detection)."
         raise ValueError(f"YouTube requires verification.{hint}")
     elif "Unsupported URL" in err_msg:
