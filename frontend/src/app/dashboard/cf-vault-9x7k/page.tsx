@@ -78,10 +78,22 @@ export default function SuperAdminPanel() {
   const [newAccKeySecret, setNewAccKeySecret] = useState("");
   const [newAccIsDefault, setNewAccIsDefault] = useState(true);
   const [savingAccount, setSavingAccount] = useState(false);
-  const [planEdits, setPlanEdits] = useState<Record<string, { price_inr_rupees: number; price_usd_dollars: number; storage_mb: number; minutes_limit: number }>>({
-    free: { price_inr_rupees: 0, price_usd_dollars: 0, storage_mb: 2048, minutes_limit: 120 },
-    pro: { price_inr_rupees: 499, price_usd_dollars: 6, storage_mb: 10000, minutes_limit: 500 },
-    agency: { price_inr_rupees: 1499, price_usd_dollars: 18, storage_mb: 50000, minutes_limit: 2000 },
+  type PlanEditDraft = {
+    price_inr_rupees: number;
+    price_usd_dollars: number;
+    storage_mb: number;
+    minutes_limit: number;
+    daily_minutes_limit: number;
+    max_duration_minutes: number;
+    concurrency_limit: number;
+    retention_days: number;
+  };
+  const [planEdits, setPlanEdits] = useState<Record<string, PlanEditDraft>>({
+    free: { price_inr_rupees: 0, price_usd_dollars: 0, storage_mb: 2048, minutes_limit: 150, daily_minutes_limit: 5, max_duration_minutes: 30, concurrency_limit: 1, retention_days: 1 },
+    starter: { price_inr_rupees: 249, price_usd_dollars: 3, storage_mb: 10240, minutes_limit: 1800, daily_minutes_limit: 60, max_duration_minutes: 120, concurrency_limit: 1, retention_days: 3 },
+    creator: { price_inr_rupees: 499, price_usd_dollars: 6, storage_mb: 25600, minutes_limit: 3600, daily_minutes_limit: 120, max_duration_minutes: 240, concurrency_limit: 2, retention_days: 7 },
+    pro: { price_inr_rupees: 999, price_usd_dollars: 12, storage_mb: 51200, minutes_limit: 7200, daily_minutes_limit: 240, max_duration_minutes: 240, concurrency_limit: 3, retention_days: 15 },
+    business: { price_inr_rupees: 1999, price_usd_dollars: 24, storage_mb: 102400, minutes_limit: 14400, daily_minutes_limit: 480, max_duration_minutes: 240, concurrency_limit: 5, retention_days: 30 },
   });
   const [savingPlanId, setSavingPlanId] = useState<string | null>(null);
 
@@ -103,14 +115,18 @@ export default function SuperAdminPanel() {
       setPgStripeEnabled(d.stripe_enabled !== false);
       if (d.plans) {
         const nextEdits: any = {};
-        for (const pid of ["free", "pro", "agency"]) {
+        for (const pid of ["free", "starter", "creator", "pro", "business"]) {
           const p = d.plans[pid];
           if (p) {
             nextEdits[pid] = {
               price_inr_rupees: Math.round((p.amount_inr || 0) / 100),
               price_usd_dollars: Number(((p.amount_usd || 0) / 100).toFixed(2)),
               storage_mb: Number(p.storage_mb || 2048),
-              minutes_limit: Number(p.minutes || 120),
+              minutes_limit: Number(p.minutes || 150),
+              daily_minutes_limit: Number(p.daily_minutes_limit || 5),
+              max_duration_minutes: Number(p.max_duration_minutes || 30),
+              concurrency_limit: Number(p.concurrency_limit || 1),
+              retention_days: Number(p.retention_days || 1),
             };
           }
         }
@@ -2085,24 +2101,31 @@ export default function SuperAdminPanel() {
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {(["free", "pro", "agency"] as const).map((pid) => {
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+                {(["free", "starter", "creator", "pro", "business"] as const).map((pid) => {
                   const draft = planEdits[pid];
                   const isFree = pid === "free";
+                  const labelMap: Record<string, string> = {
+                    free: "Free",
+                    starter: "Starter",
+                    creator: "Creator",
+                    pro: "Pro",
+                    business: "Business",
+                  };
                   return (
                     <div key={pid} className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-3 text-xs">
                       <div className="flex items-center justify-between">
                         <span className="font-extrabold text-white uppercase tracking-wider">
-                          {pid === "free" ? "Free Forever" : pid === "pro" ? "Pro Creator" : "Agency Studio"}
+                          {labelMap[pid]}
                         </span>
                         <span className="text-[11px] font-bold text-indigo-400">
                           {isFree ? "₹0 / mo" : `₹${draft.price_inr_rupees} / mo`}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="grid grid-cols-2 gap-2">
                         <label className="space-y-1">
-                          <span className="text-slate-400 block">Monthly ₹ (INR)</span>
+                          <span className="text-slate-400 block">Monthly ₹</span>
                           <input
                             type="number"
                             min={0}
@@ -2116,11 +2139,11 @@ export default function SuperAdminPanel() {
                                 [pid]: { ...prev[pid], price_inr_rupees: inr, price_usd_dollars: autoUsd },
                               }));
                             }}
-                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white disabled:opacity-50"
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-white disabled:opacity-50"
                           />
                         </label>
                         <label className="space-y-1">
-                          <span className="text-slate-400 block">Monthly $ (USD)</span>
+                          <span className="text-slate-400 block">Monthly $</span>
                           <input
                             type="number"
                             step="0.01"
@@ -2133,7 +2156,83 @@ export default function SuperAdminPanel() {
                                 [pid]: { ...prev[pid], price_usd_dollars: Number(e.target.value) },
                               }))
                             }
-                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white disabled:opacity-50"
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-white disabled:opacity-50"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-slate-400 block">Daily (min)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={draft.daily_minutes_limit}
+                            onChange={(e) =>
+                              setPlanEdits((prev) => ({
+                                ...prev,
+                                [pid]: { ...prev[pid], daily_minutes_limit: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-white"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-slate-400 block">Monthly (min)</span>
+                          <input
+                            type="number"
+                            min={10}
+                            value={draft.minutes_limit}
+                            onChange={(e) =>
+                              setPlanEdits((prev) => ({
+                                ...prev,
+                                [pid]: { ...prev[pid], minutes_limit: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-white"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-slate-400 block">Max Video (m)</span>
+                          <input
+                            type="number"
+                            min={5}
+                            value={draft.max_duration_minutes}
+                            onChange={(e) =>
+                              setPlanEdits((prev) => ({
+                                ...prev,
+                                [pid]: { ...prev[pid], max_duration_minutes: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-white"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-slate-400 block">Concurrency</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={20}
+                            value={draft.concurrency_limit}
+                            onChange={(e) =>
+                              setPlanEdits((prev) => ({
+                                ...prev,
+                                [pid]: { ...prev[pid], concurrency_limit: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-white"
+                          />
+                        </label>
+                        <label className="space-y-1">
+                          <span className="text-slate-400 block">Retention (d)</span>
+                          <input
+                            type="number"
+                            min={1}
+                            value={draft.retention_days}
+                            onChange={(e) =>
+                              setPlanEdits((prev) => ({
+                                ...prev,
+                                [pid]: { ...prev[pid], retention_days: Number(e.target.value) },
+                              }))
+                            }
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-white"
                           />
                         </label>
                         <label className="space-y-1">
@@ -2148,22 +2247,7 @@ export default function SuperAdminPanel() {
                                 [pid]: { ...prev[pid], storage_mb: Number(e.target.value) },
                               }))
                             }
-                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white"
-                          />
-                        </label>
-                        <label className="space-y-1">
-                          <span className="text-slate-400 block">Processing (min/mo)</span>
-                          <input
-                            type="number"
-                            min={10}
-                            value={draft.minutes_limit}
-                            onChange={(e) =>
-                              setPlanEdits((prev) => ({
-                                ...prev,
-                                [pid]: { ...prev[pid], minutes_limit: Number(e.target.value) },
-                              }))
-                            }
-                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-white"
+                            className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-white"
                           />
                         </label>
                       </div>
@@ -2174,7 +2258,7 @@ export default function SuperAdminPanel() {
                         disabled={savingPlanId === pid}
                         className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-500 py-2 text-xs font-bold text-white transition disabled:opacity-50"
                       >
-                        {savingPlanId === pid ? "Saving..." : `Save ${pid.toUpperCase()} Plan`}
+                        {savingPlanId === pid ? "Saving..." : `Save ${labelMap[pid]}`}
                       </button>
                     </div>
                   );
