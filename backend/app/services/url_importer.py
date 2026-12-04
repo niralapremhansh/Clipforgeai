@@ -139,48 +139,26 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
     ]
     cookie_file = next((p for p in cookie_candidates if p.exists() and p.stat().st_size > 0), None)
 
-    # 2. Build multi-strategy fallbacks for maximum resilience
-    strategies = []
-
-    # Priority 1: Android VR & Mobile clients (most resilient against datacenter bot gates)
-    strategies.append({
-        "name": "android_vr_and_mobile",
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["android_vr", "android", "ios", "mweb"]
-            }
-        }
-    })
-
-    # Priority 2: Standard web client
-    strategies.append({
-        "name": "default_web_client",
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["web"]
-            }
-        }
-    })
-
-    # Priority 3: TV Embedded client (bypasses most sign-in gates)
-    strategies.append({
-        "name": "tv_embedded_client",
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["tv_embedded", "tv"]
-            }
-        }
-    })
-
-    # Priority 4: Web Creator client
-    strategies.append({
-        "name": "web_creator_client",
-        "extractor_args": {
-            "youtube": {
-                "player_client": ["web_creator", "web"]
-            }
-        }
-    })
+    # 2. Build multi-strategy fallbacks with isolated player clients
+    strategies = [
+        {
+            "name": "android_vr_isolated",
+            "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
+        },
+        {
+            "name": "ios_isolated",
+            "extractor_args": {"youtube": {"player_client": ["ios"]}},
+        },
+        {
+            "name": "web_ejs_client",
+            "extractor_args": {"youtube": {"player_client": ["web"]}},
+            "remote_components": ["ejs:github"],
+        },
+        {
+            "name": "tv_client",
+            "extractor_args": {"youtube": {"player_client": ["tv"]}},
+        },
+    ]
 
     last_error: Exception | None = None
 
@@ -189,8 +167,8 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
         logger.info(f"yt-dlp: attempting download using strategy '{strat_name}' for {url}...")
 
         ydl_opts = {
-            # Resilient format: best video + best audio, fallback to best single stream
-            "format": "bestvideo*+bestaudio/best[ext=mp4]/best",
+            # Most resilient format selector across all YouTube clients
+            "format": "bv*+ba/b",
             "outtmpl": f"{temp_stem}.%(ext)s",
             "max_filesize": max_size_bytes,
             "quiet": True,
@@ -201,6 +179,8 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
             "fragment_retries": 3,
             "nocheckcertificate": True,
         }
+        if strat.get("remote_components"):
+            ydl_opts["remote_components"] = strat["remote_components"]
         if "web" in strat_name:
             ydl_opts["http_headers"] = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
