@@ -157,6 +157,10 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
     # 2. Build multi-strategy fallbacks with isolated player clients
     strategies = [
         {
+            "name": "default_ejs_client",
+            "remote_components": {"ejs:github"},
+        },
+        {
             "name": "web_ejs_client",
             "extractor_args": {"youtube": {"player_client": ["web"]}},
             "remote_components": {"ejs:github"},
@@ -164,10 +168,12 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
         {
             "name": "web_safari_client",
             "extractor_args": {"youtube": {"player_client": ["web_safari"]}},
+            "remote_components": {"ejs:github"},
         },
         {
-            "name": "tv_simply_client",
-            "extractor_args": {"youtube": {"player_client": ["tv_simply"]}},
+            "name": "tv_client",
+            "extractor_args": {"youtube": {"player_client": ["tv"]}},
+            "remote_components": {"ejs:github"},
         },
         {
             "name": "android_vr_isolated",
@@ -193,7 +199,7 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
             "retries": 3,
             "fragment_retries": 3,
             "nocheckcertificate": True,
-            "js_runtimes": {"node": {}},
+            "js_runtimes": {"deno": {}, "node": {}},
         }
         if strat.get("remote_components"):
             ydl_opts["remote_components"] = strat["remote_components"]

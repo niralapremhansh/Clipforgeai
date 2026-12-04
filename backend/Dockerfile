@@ -1,14 +1,16 @@
 FROM python:3.11-slim
 
-# Install system dependencies: ffmpeg, fontconfig, OpenCV runtime libs, and Node.js (for yt-dlp YouTube EJS)
+# Install system dependencies: ffmpeg, fontconfig, OpenCV runtime libs, unzip, and Deno (for yt-dlp YouTube EJS)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     libsm6 \
     libxext6 \
     libgl1 \
     curl \
-    nodejs \
+    unzip \
+    ca-certificates \
     fonts-noto-core \
+    && curl -fsSL https://deno.land/install.sh | DENO_INSTALL=/usr/local sh \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
