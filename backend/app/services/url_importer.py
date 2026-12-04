@@ -186,10 +186,15 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
     ]
 
     free_bytes = shutil.disk_usage(output_path.parent).free
-    effective_max_bytes = min(max_size_bytes, max(10 * 1024 * 1024, int(free_bytes * 0.85)))
+    effective_max_bytes = min(max_size_bytes, max(10 * 1024 * 1024, int(free_bytes * 0.92)))
     if free_bytes < 400 * 1024 * 1024:
-        # Constrained disk volume: prefer single-stream MP4 or 360p so final file fits inside free volume space
-        fmt_selector = "b[height<=360][ext=mp4]/b[height<=480][ext=mp4]/bv*[height<=360]+ba/b[height<=360]/b"
+        # Constrained disk volume: prefer <=150MB 360p/240p streams (merged in /tmp) so final MP4 fits free volume space
+        fmt_selector = (
+            "b[height<=360][filesize<150M][ext=mp4]/"
+            "bv*[height<=360][filesize<140M]+ba/"
+            "bv*[height<=240]+ba/"
+            "b[height<=240]/b[height<=360]/b"
+        )
     else:
         fmt_selector = "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b"
 
