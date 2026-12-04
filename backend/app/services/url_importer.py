@@ -125,10 +125,14 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
     Executes yt-dlp to extract video streams from YouTube, Twitch, Instagram, TikTok,
     Twitter/X, Facebook, and hundreds of streaming sites with multi-tier fallback.
     """
+    import tempfile
     import yt_dlp
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    temp_stem = str(output_path.with_suffix(''))
+    temp_dir = Path(tempfile.gettempdir()) / "clipforge_ytdlp"
+    temp_dir.mkdir(parents=True, exist_ok=True)
+    temp_base = temp_dir / output_path.stem
+    temp_stem = str(temp_base)
 
     # 1. Locate explicit cookies file if uploaded
     cookie_candidates = [
@@ -184,14 +188,8 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
     free_bytes = shutil.disk_usage(output_path.parent).free
     effective_max_bytes = min(max_size_bytes, max(10 * 1024 * 1024, int(free_bytes * 0.85)))
     if free_bytes < 400 * 1024 * 1024:
-        # Constrained disk volume: prefer <=150MB 360p/240p stream so download + merge fits inside free space
-        fmt_selector = (
-            "b[height<=360][filesize<150M][ext=mp4]/"
-            "bv*[height<=360][filesize<140M]+ba/"
-            "b[height<=240][ext=mp4]/"
-            "bv*[height<=240]+ba/"
-            "b[height<=360]/b"
-        )
+        # Constrained disk volume: prefer single-stream MP4 or 360p so final file fits inside free volume space
+        fmt_selector = "b[height<=360][ext=mp4]/b[height<=480][ext=mp4]/bv*[height<=360]+ba/b[height<=360]/b"
     else:
         fmt_selector = "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b"
 
@@ -232,32 +230,28 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 ydl.download([url])
 
-            # Resolve created file (could be .mp4, .mkv, .webm, etc.)
-            if output_path.exists() and output_path.stat().st_size > 0:
-                logger.info(f"yt-dlp: successfully downloaded {output_path.stat().st_size} bytes via '{strat_name}'.")
-                return output_path.stat().st_size
-
-            # Check for candidate files created with other extensions
+            # Check for candidate files created in temp_dir with .mp4 or other extensions
             for ext in [".mp4", ".mkv", ".webm", ".m4v"]:
-                cand = output_path.with_suffix(ext)
+                cand = temp_base.with_suffix(ext)
                 if cand.exists() and cand.stat().st_size > 0:
-                    if cand != output_path:
-                        if ext == ".mp4":
-                            cand.rename(output_path)
-                        else:
-                            # Remux to mp4 container using FFmpeg
-                            ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
-                            remux_cmd = [
-                                ffmpeg_bin, "-y", "-i", str(cand),
-                                "-c:v", "copy", "-c:a", "aac",
-                                "-movflags", "+faststart",
-                                str(output_path)
-                            ]
-                            subprocess.run(remux_cmd, capture_output=True, check=True)
-                            cand.unlink(missing_ok=True)
+                    if ext == ".mp4":
+                        shutil.move(str(cand), str(output_path))
+                    else:
+                        # Remux to mp4 container using FFmpeg
+                        ffmpeg_bin = shutil.which("ffmpeg") or "ffmpeg"
+                        remux_cmd = [
+                            ffmpeg_bin, "-y", "-i", str(cand),
+                            "-c:v", "copy", "-c:a", "aac",
+                            "-movflags", "+faststart",
+                            str(output_path)
+                        ]
+                        subprocess.run(remux_cmd, capture_output=True, check=True)
+                        cand.unlink(missing_ok=True)
 
                     if output_path.exists() and output_path.stat().st_size > 0:
-                        logger.info(f"yt-dlp: successfully remuxed to {output_path} ({output_path.stat().st_size} bytes).")
+                        for leftover in temp_dir.glob(f"{output_path.stem}*"):
+                            leftover.unlink(missing_ok=True)
+                        logger.info(f"yt-dlp: successfully downloaded {output_path.stat().st_size} bytes via '{strat_name}'.")
                         return output_path.stat().st_size
 
         except Exception as e:
@@ -266,6 +260,8 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
             last_error = e
 
             # Clean up partial temporary files before trying next strategy
+            for cand in temp_dir.glob(f"{output_path.stem}*"):
+                cand.unlink(missing_ok=True)
             for cand in output_path.parent.glob(f"{output_path.stem}*"):
                 cand.unlink(missing_ok=True)
             continue
