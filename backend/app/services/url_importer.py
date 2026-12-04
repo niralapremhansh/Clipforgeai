@@ -181,15 +181,22 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
         },
     ]
 
+    free_bytes = shutil.disk_usage(output_path.parent).free
+    if free_bytes < 400 * 1024 * 1024:
+        # Constrained disk volume: prefer single-stream MP4 or <=480p to avoid 2x merge spike / ENOSPC
+        fmt_selector = "b[height<=720][ext=mp4]/bv*[height<=480]+ba/b[height<=480]/b"
+    else:
+        fmt_selector = "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b"
+
     last_error: Exception | None = None
 
     for strat in strategies:
         strat_name = strat["name"]
-        logger.info(f"yt-dlp: attempting download using strategy '{strat_name}' for {url}...")
+        logger.info(f"yt-dlp: attempting download using strategy '{strat_name}' for {url} (free={free_bytes // (1024*1024)}MB)...")
 
         ydl_opts = {
-            # Most resilient format selector across all YouTube clients
-            "format": "bv*+ba/b",
+            # Resilient format selector bounded to available disk space
+            "format": fmt_selector,
             "outtmpl": f"{temp_stem}.%(ext)s",
             "max_filesize": max_size_bytes,
             "quiet": True,
@@ -258,7 +265,9 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
 
     # All strategies failed - translate to helpful user error message
     err_msg = str(last_error or "Unknown download error")
-    if "Private video" in err_msg or "Sign in if you've been granted access" in err_msg:
+    if "No space left on device" in err_msg or "Errno 28" in err_msg:
+        raise RuntimeError("Server storage is full. Please delete old projects or try a shorter video.")
+    elif "Private video" in err_msg or "Sign in if you've been granted access" in err_msg:
         raise ValueError("This video is private. Please ensure the video visibility is set to Public or Unlisted.")
     elif "Video unavailable" in err_msg:
         raise ValueError("Video is unavailable or has been removed by the creator.")
