@@ -182,9 +182,10 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
     ]
 
     free_bytes = shutil.disk_usage(output_path.parent).free
+    effective_max_bytes = min(max_size_bytes, max(10 * 1024 * 1024, int(free_bytes * 0.75)))
     if free_bytes < 400 * 1024 * 1024:
-        # Constrained disk volume: prefer single-stream MP4 or <=480p to avoid 2x merge spike / ENOSPC
-        fmt_selector = "b[height<=720][ext=mp4]/bv*[height<=480]+ba/b[height<=480]/b"
+        # Constrained disk volume: pick 480p/360p MP4 so download + processing fits inside free space
+        fmt_selector = "b[height<=480][ext=mp4]/bv*[height<=480]+ba/b[height<=360][ext=mp4]/b[height<=480]/b"
     else:
         fmt_selector = "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b"
 
@@ -198,7 +199,7 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
             # Resilient format selector bounded to available disk space
             "format": fmt_selector,
             "outtmpl": f"{temp_stem}.%(ext)s",
-            "max_filesize": max_size_bytes,
+            "max_filesize": effective_max_bytes,
             "quiet": True,
             "no_warnings": True,
             "merge_output_format": "mp4",
