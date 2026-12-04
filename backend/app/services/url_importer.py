@@ -142,21 +142,21 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
     # 2. Build multi-strategy fallbacks with isolated player clients
     strategies = [
         {
-            "name": "android_vr_isolated",
-            "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
-        },
-        {
-            "name": "ios_isolated",
-            "extractor_args": {"youtube": {"player_client": ["ios"]}},
-        },
-        {
             "name": "web_ejs_client",
             "extractor_args": {"youtube": {"player_client": ["web"]}},
-            "remote_components": ["ejs:github"],
+            "remote_components": {"ejs:github"},
         },
         {
-            "name": "tv_client",
-            "extractor_args": {"youtube": {"player_client": ["tv"]}},
+            "name": "web_safari_client",
+            "extractor_args": {"youtube": {"player_client": ["web_safari"]}},
+        },
+        {
+            "name": "tv_simply_client",
+            "extractor_args": {"youtube": {"player_client": ["tv_simply"]}},
+        },
+        {
+            "name": "android_vr_isolated",
+            "extractor_args": {"youtube": {"player_client": ["android_vr"]}},
         },
     ]
 
@@ -178,6 +178,7 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
             "retries": 3,
             "fragment_retries": 3,
             "nocheckcertificate": True,
+            "js_runtimes": {"node": {}},
         }
         if strat.get("remote_components"):
             ydl_opts["remote_components"] = strat["remote_components"]
@@ -244,9 +245,11 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
         "Sign in to confirm" in err_msg
         or "please sign in" in err_msg.lower()
         or "--cookies" in err_msg.lower()
+        or "page needs to be reloaded" in err_msg.lower()
+        or "403" in err_msg
         or "bot" in err_msg.lower()
     ):
-        hint = " (YouTube bot verification triggered. Please upload a cookies.txt file using the button below to bypass bot detection)."
+        hint = " (YouTube bot verification triggered on cloud server. Please upload a cookies.txt file using the button below to bypass bot detection)."
         raise ValueError(f"YouTube requires verification.{hint}")
     elif "Unsupported URL" in err_msg:
         raise ValueError("This URL is not supported or not public. Please provide a valid video link.")
