@@ -189,8 +189,8 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
         logger.info(f"yt-dlp: attempting download using strategy '{strat_name}' for {url}...")
 
         ydl_opts = {
-            # Resilient format: best video (mp4 or any codec) + best audio (m4a or any codec), fallback to best single stream
-            "format": "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best[ext=mp4]/best",
+            # Resilient format: best video + best audio, fallback to best single stream
+            "format": "bestvideo*+bestaudio/best[ext=mp4]/best",
             "outtmpl": f"{temp_stem}.%(ext)s",
             "max_filesize": max_size_bytes,
             "quiet": True,
@@ -200,11 +200,12 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
             "retries": 3,
             "fragment_retries": 3,
             "nocheckcertificate": True,
-            "http_headers": {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
-                "Accept-Language": "en-US,en;q=0.9"
-            }
         }
+        if "web" in strat_name:
+            ydl_opts["http_headers"] = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Accept-Language": "en-US,en;q=0.9",
+            }
 
         if strat.get("extractor_args"):
             ydl_opts["extractor_args"] = strat["extractor_args"]
