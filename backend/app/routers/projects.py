@@ -385,6 +385,22 @@ async def upload_youtube_cookies(
     with open(dest, "wb") as f:
         f.write(content)
 
+    # Also persist encrypted in SQLite platform_settings so it survives any container swap
+    try:
+        from app.services.token_crypto import encrypt_token
+        enc = encrypt_token(content.decode("utf-8", errors="replace"))
+        with get_db() as db:
+            db.execute(
+                """
+                INSERT INTO platform_settings (key, value, description, updated_at)
+                VALUES ('youtube_cookies_txt', ?, 'Encrypted YouTube cookies.txt for yt-dlp', CURRENT_TIMESTAMP)
+                ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP;
+                """,
+                (enc,),
+            )
+    except Exception:
+        pass
+
     return {
         "message": "YouTube cookies.txt uploaded successfully!",
         "configured": True,
@@ -400,6 +416,20 @@ def get_youtube_cookies_status(current_user: dict[str, Any] = Depends(get_curren
         Path("backend/storage/cookies.txt")
     ]
     existing = next((p for p in cookie_candidates if p.exists() and p.stat().st_size > 0), None)
+    if existing is None:
+        try:
+            from app.services.token_crypto import decrypt_token
+            with get_db() as db:
+                row = db.execute("SELECT value FROM platform_settings WHERE key = 'youtube_cookies_txt'").fetchone()
+            if row and row["value"]:
+                raw = decrypt_token(row["value"])
+                if raw:
+                    settings.STORAGE_PATH.mkdir(parents=True, exist_ok=True)
+                    dest = settings.STORAGE_PATH / "cookies.txt"
+                    dest.write_text(raw, encoding="utf-8")
+                    existing = dest
+        except Exception:
+            pass
     return {
         "configured": existing is not None,
         "path": str(existing) if existing else None,
@@ -412,4 +442,9 @@ def remove_youtube_cookies(current_user: dict[str, Any] = Depends(get_current_us
     dest = settings.STORAGE_PATH / "cookies.txt"
     if dest.exists():
         dest.unlink(missing_ok=True)
+    try:
+        with get_db() as db:
+            db.execute("DELETE FROM platform_settings WHERE key = 'youtube_cookies_txt'")
+    except Exception:
+        pass
     return {"message": "YouTube cookies.txt removed successfully.", "configured": False}

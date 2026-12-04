@@ -138,6 +138,21 @@ def _download_ytdlp_sync(url: str, output_path: Path, max_size_bytes: int) -> in
         Path("cookies.txt")
     ]
     cookie_file = next((p for p in cookie_candidates if p.exists() and p.stat().st_size > 0), None)
+    if cookie_file is None:
+        try:
+            from app.database import get_db
+            from app.services.token_crypto import decrypt_token
+            with get_db() as db:
+                row = db.execute("SELECT value FROM platform_settings WHERE key = 'youtube_cookies_txt'").fetchone()
+            if row and row["value"]:
+                raw = decrypt_token(row["value"])
+                if raw:
+                    settings.STORAGE_PATH.mkdir(parents=True, exist_ok=True)
+                    dest = settings.STORAGE_PATH / "cookies.txt"
+                    dest.write_text(raw, encoding="utf-8")
+                    cookie_file = dest
+        except Exception:
+            pass
 
     # 2. Build multi-strategy fallbacks with isolated player clients
     strategies = [
